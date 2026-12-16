@@ -1,6 +1,7 @@
 # Per-PC bookkeeping and logs: never synced
 state/
 logs/
+.orca-skill-backups/
 *.lock
 *.tmp
 rag/node_modules/

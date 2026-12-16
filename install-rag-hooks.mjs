@@ -1,14 +1,21 @@
 // Adds the AI-wiki retrieval hook (wiki-rag.mjs) to every agent whose hooks can inject context,
 // without touching anything else in their settings. Safe to run again: an entry already there
 // is left alone. Run by setup-this-pc.ps1 and by the 10-minute maintenance task, so a tool that
-// rewrites its hook file gets the entry back.
+// rewrites its hook file (Orca manages the Codex/Gemini ones) gets the entry back.
 //
 //   Claude Code  ~/.claude/settings.json   SessionStart + UserPromptSubmit
 //   Codex CLI    ~/.codex/hooks.json       SessionStart + UserPromptSubmit
 //   Gemini CLI   ~/.gemini/settings.json   SessionStart + BeforeAgent (timeouts in ms)
 //   Antigravity  ~/.gemini/config/hooks.json (app, CLI and IDE)   SessionStart + PreInvocation
-//                (own format: named hooks; other tools may keep their own hooks in the same file)
+//                (own format: named hooks; Orca keeps its "orca-status" hook in the same file)
+// Each agent also gets the answer-format hook (format-hook.mjs) as a second, separate entry on the
+// per-message event (UserPromptSubmit / BeforeAgent / PreInvocation).
 // Cursor and Copilot hooks cannot add context to a prompt; those agents use the ai-wiki skill.
+//
+//   node install-rag-hooks.mjs           everything (setup-this-pc.ps1, the 10-minute task)
+//   node install-rag-hooks.mjs --rules   only the standing rules that follow the settings rules.*
+//                                        (format hook entries, Korean / clarify / format blocks, app
+//                                        instructions); the 10-minute task runs everything anyway
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -18,7 +25,32 @@ const HOME = os.homedir();
 const RAG = path.join(HOME, '.agents', 'wiki-rag.mjs').replace(/\\/g, '/');
 const cmd = (agent) => `node --no-warnings "${RAG}" hook --agent ${agent}`;
 const MARK = 'wiki-rag.mjs';
-function merge(file, events, entry) {
+// The answer-format hook (format-hook.mjs) is a separate entry, so it has its own size budget.
+const FORMAT_HOOK_FILE = path.join(HOME, '.agents', 'format-hook.mjs').replace(/\\/g, '/');
+const fcmd = (agent) => `node --no-warnings "${FORMAT_HOOK_FILE}" --agent ${agent}`;
+const FORMAT_MARK = 'format-hook.mjs';
+// Off (FORMAT_ENABLED false in lib/agent-format.mjs): the format hook entries are taken out instead.
+import { FORMAT_ENABLED } from './lib/agent-format.mjs';
+
+function unmerge(file, events, mark) {
+  if (!fs.existsSync(file)) return `${file}: not there, skipped`;
+  let json;
+  try { json = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return `${file}: not valid JSON, left alone`; }
+  let removed = 0;
+  for (const ev of events) {
+    const list = json.hooks?.[ev];
+    if (!Array.isArray(list)) continue;
+    const keep = list.filter((g) => !JSON.stringify(g).includes(mark));
+    removed += list.length - keep.length;
+    if (keep.length) json.hooks[ev] = keep; else delete json.hooks[ev];
+  }
+  if (!removed) return `${file}: format hook not there`;
+  save(file, json);
+  return `${file}: removed ${removed} format hook(s)`;
+}
+const formatHook = (file, events, entry) => (FORMAT_ENABLED ? merge(file, events, entry, FORMAT_MARK) : unmerge(file, events, FORMAT_MARK));
+
+function merge(file, events, entry, mark = MARK) {
   if (!fs.existsSync(path.dirname(file))) return `${file}: agent not installed, skipped`;
   let json = {};
   if (fs.existsSync(file)) {
@@ -28,13 +60,20 @@ function merge(file, events, entry) {
   let added = 0;
   for (const ev of events) {
     json.hooks[ev] ??= [];
-    if (JSON.stringify(json.hooks[ev]).includes(MARK)) continue;
+    if (JSON.stringify(json.hooks[ev]).includes(mark)) continue;
     json.hooks[ev].push({ hooks: [entry] });
     added++;
   }
   if (!added) return `${file}: already set`;
   save(file, json);
   return `${file}: added ${added} hook(s)`;
+}
+
+function orcaClaudeProfiles() {
+  const dir = path.join(process.env.APPDATA || path.join(HOME, 'AppData', 'Roaming'), 'Orca', 'claude-profiles');
+  try {
+    return fs.readdirSync(dir).map((p) => path.join(dir, p, 'home', 'settings.json')).filter((f) => fs.existsSync(f));
+  } catch { return []; }
 }
 
 function save(file, json) {
@@ -44,18 +83,31 @@ function save(file, json) {
   fs.renameSync(tmp, file);
 }
 
-// Antigravity's hooks.json: { "<hook name>": { "<Event>": [handler, ...] } }. Ours is "ai-wiki".
+// Antigravity's hooks.json: { "<hook name>": { "<Event>": [handler, ...] } }. Ours are "ai-wiki"
+// and "ai-format".
 function mergeAntigravity(file) {
   if (!fs.existsSync(path.dirname(file))) return `${file}: Antigravity not installed, skipped`;
   let json = {};
   if (fs.existsSync(file)) {
     try { json = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return `${file}: not valid JSON, left alone`; }
   }
-  if (JSON.stringify(json).includes(MARK)) return `${file}: already set`;
-  const handler = { type: 'command', command: cmd('antigravity'), timeout: 10 };
-  json['ai-wiki'] = { SessionStart: [handler], PreInvocation: [handler] };
+  const added = [];
+  if (!JSON.stringify(json).includes(MARK)) {
+    const handler = { type: 'command', command: cmd('antigravity'), timeout: 10 };
+    json['ai-wiki'] = { SessionStart: [handler], PreInvocation: [handler] };
+    added.push('ai-wiki');
+  }
+  if (FORMAT_ENABLED && !JSON.stringify(json).includes(FORMAT_MARK)) {
+    json['ai-format'] = { PreInvocation: [{ type: 'command', command: fcmd('antigravity'), timeout: 10 }] };
+    added.push('ai-format');
+  }
+  if (!FORMAT_ENABLED && json['ai-format']) {
+    delete json['ai-format'];
+    added.push('ai-format removed');
+  }
+  if (!added.length) return `${file}: already set`;
   save(file, json);
-  return `${file}: Antigravity hook ai-wiki added`;
+  return `${file}: Antigravity hook(s) ${added.join(', ')}`;
 }
 
 // ---------- MCP server "ai-wiki" (wiki_search / wiki_project / wiki_read) for every agent ----------
@@ -77,7 +129,8 @@ function mergeMcp(file, place, jsonc = false) {
   return `${file}: ai-wiki MCP added`;
 }
 const sh = (cmd) => spawnSync(cmd, { shell: true, encoding: 'utf8', timeout: 60_000 });
-const mcpResults = [
+const RULES_ONLY = process.argv.includes('--rules');
+const mcpResults = RULES_ONLY ? [] : [
   mergeMcp(path.join(HOME, '.cursor', 'mcp.json'), (j) => { j.mcpServers ??= {}; if (j.mcpServers['ai-wiki']) return false; j.mcpServers['ai-wiki'] = { command: 'node', args: MCP_ARGS }; return true; }),
   mergeMcp(path.join(HOME, '.copilot', 'mcp-config.json'), (j) => { j.mcpServers ??= {}; if (j.mcpServers['ai-wiki']) return false; j.mcpServers['ai-wiki'] = { type: 'local', command: 'node', args: MCP_ARGS, tools: ['*'] }; return true; }),
   mergeMcp(path.join(HOME, '.config', 'opencode', 'opencode.jsonc'), (j) => { j.mcp ??= {}; if (j.mcp['ai-wiki']) return false; j.mcp['ai-wiki'] = { type: 'local', command: ['node', ...MCP_ARGS], enabled: true }; return true; }, true),
@@ -98,12 +151,32 @@ const mcpResults = [
 
 const results = [
   ...mcpResults,
-  merge(path.join(HOME, '.claude', 'settings.json'), ['SessionStart', 'UserPromptSubmit'], { type: 'command', command: cmd('claude'), timeout: 10 }),
-  merge(path.join(HOME, '.codex', 'hooks.json'), ['SessionStart', 'UserPromptSubmit'], { type: 'command', command: cmd('codex'), timeout: 10 }),
-  merge(path.join(HOME, '.gemini', 'settings.json'), ['SessionStart', 'BeforeAgent'], { type: 'command', command: cmd('gemini'), timeout: 10000 }),
+  ...(RULES_ONLY ? [] : [
+    merge(path.join(HOME, '.claude', 'settings.json'), ['SessionStart', 'UserPromptSubmit'], { type: 'command', command: cmd('claude'), timeout: 10 }),
+    merge(path.join(HOME, '.codex', 'hooks.json'), ['SessionStart', 'UserPromptSubmit'], { type: 'command', command: cmd('codex'), timeout: 10 }),
+    merge(path.join(HOME, '.gemini', 'settings.json'), ['SessionStart', 'BeforeAgent'], { type: 'command', command: cmd('gemini'), timeout: 10000 }),
+  ]),
   mergeAntigravity(path.join(HOME, '.gemini', 'config', 'hooks.json')),
+  formatHook(path.join(HOME, '.claude', 'settings.json'), ['UserPromptSubmit'], { type: 'command', command: fcmd('claude'), timeout: 10 }),
+  // Orca runs Claude Code with its own config folder per profile (a copy of the settings above that
+  // does not pick up later additions), so the format hook goes there too.
+  ...orcaClaudeProfiles().map((f) => formatHook(f, ['UserPromptSubmit'], { type: 'command', command: fcmd('claude'), timeout: 10 })),
+  formatHook(path.join(HOME, '.codex', 'hooks.json'), ['UserPromptSubmit'], { type: 'command', command: fcmd('codex'), timeout: 10 }),
+  formatHook(path.join(HOME, '.gemini', 'settings.json'), ['BeforeAgent'], { type: 'command', command: fcmd('gemini'), timeout: 10000 }),
 ];
 for (const r of results) console.log(r);
+
+// Every agent answers in Korean (global instruction files; marker block only).
+const { ensureKorean } = await import('./lib/agent-language.mjs');
+for (const r of ensureKorean()) console.log(r);
+
+// Every agent checks it fully understands the request and asks first otherwise (skill clarify-intent).
+const { ensureClarify } = await import('./lib/agent-clarify.mjs');
+for (const r of ensureClarify()) console.log(r);
+
+// Every agent writes its answers in the user's format (agent-format.mjs; no block while it is empty).
+const { ensureFormat } = await import('./lib/agent-format.mjs');
+for (const r of ensureFormat()) console.log(r);
 
 // AI apps that are not coding-agent CLIs (Claude app, VS Code Copilot chat, Antigravity): ai-wiki
 // MCP (wiki, shared skills, saving chats), VS Code agent skills and instructions.

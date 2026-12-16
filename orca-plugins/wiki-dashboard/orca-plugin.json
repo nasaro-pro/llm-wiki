@@ -1,0 +1,31 @@
+{
+  "manifestVersion": 2,
+  "id": "wiki-dashboard",
+  "name": "위키 대시보드",
+  "version": "1.0.0",
+  "description": "Status bar button that opens the LLM wiki dashboard (http://127.0.0.1:47392) in the default browser, and shows whether the wiki pipeline is healthy.",
+  "license": "MIT",
+  "engines": {
+    "orca": ">=1.4.259"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "commands": [
+      {
+        "id": "wiki-dashboard.open",
+        "title": "위키 대시보드: 브라우저로 열기"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "dashboard",
+        "text": "위키",
+        "icon": "gauge",
+        "tooltip": "LLM 위키 대시보드 · 누르면 기본 브라우저로 엽니다",
+        "command": "wiki-dashboard.open"
+      }
+    ]
+  }
+}

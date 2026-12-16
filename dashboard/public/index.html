@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLM 위키 대시보드</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css">
+<script src="/theme.js"></script>
+</head>
+<body>
+<div class="shell">
+  <aside class="side" aria-label="메뉴">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <div>
+        <div class="brand-title">LLM WIKI</div>
+        <div class="brand-sub">대시보드</div>
+      </div>
+    </div>
+    <nav class="nav" id="nav">
+      <a href="#/status" data-view="status"><span class="ni" aria-hidden="true">◉</span>상태</a>
+      <a href="#/structure" data-view="structure"><span class="ni" aria-hidden="true">⌬</span>구조도</a>
+      <a href="#/wiki" data-view="wiki"><span class="ni" aria-hidden="true">▤</span>위키</a>
+      <a href="#/search" data-view="search"><span class="ni" aria-hidden="true">⌕</span>검색</a>
+      <a href="#/stats" data-view="stats"><span class="ni" aria-hidden="true">▥</span>통계</a>
+      <a href="#/injections" data-view="injections"><span class="ni" aria-hidden="true">⇢</span>주입 기록</a>
+      <a href="#/edit" data-view="edit"><span class="ni" aria-hidden="true">✎</span>편집</a>
+      <a href="#/settings" data-view="settings"><span class="ni" aria-hidden="true">⚙</span>설정</a>
+    </nav>
+    <div class="side-foot">
+      <div class="live" id="live" title="파일이 바뀌면 화면이 저절로 갱신됩니다"><span class="dot"></span><span id="live-text">연결 중</span></div>
+      <div class="host mono" id="host"></div>
+      <button class="ghost small" id="theme-toggle" type="button">밝은 화면</button>
+    </div>
+  </aside>
+  <main class="main" id="main" tabindex="-1"></main>
+</div>
+<div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<div id="modal-root"></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

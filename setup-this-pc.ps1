@@ -15,15 +15,20 @@
 #   3. adds the Claude Code SessionStart hook that links shared skills into ~/.claude/skills
 #   4. installs the local embedding runtime for wiki similarity search (rag/, ~470 MB)
 #   5. adds the wiki retrieval hooks and the "ai-wiki" MCP server to every installed agent
-#   6. registers the hidden tasks "AI-Agents-Maintenance" (every 10 min + at logon) and
-#      "AI-Agents-Live" (live recorder, at logon) and starts both
+#   6. if Orca is installed: puts the Orca CLI on the user PATH and loads the two Orca plugins
+#      (conversation history panel, wiki dashboard button); it shows the access each one asks
+#      for and loads it only when you answer y
+#   7. registers the hidden tasks "AI-Agents-Maintenance" (every 10 min + at logon),
+#      "AI-Agents-Live" (live recorder, at logon) and "AI-Agents-Dashboard" (wiki dashboard on
+#      http://127.0.0.1:47392, at logon) and starts them
 #
 # Options:
 #   -DataRepo <name>   private data repo name on your GitHub account (default: llm-wiki-data)
 #   -NoDesktopLink     do not create the desktop link
+#   -NoOrcaPlugins     do not load the Orca plugins (the Orca CLI still goes on PATH)
 #
 # This file is ASCII-only on purpose (PowerShell 5.1 misreads UTF-8 without BOM); Korean names are char codes.
-param([string]$DataRepo = 'llm-wiki-data', [switch]$NoDesktopLink)
+param([string]$DataRepo = 'llm-wiki-data', [switch]$NoDesktopLink, [switch]$NoOrcaPlugins)
 $ErrorActionPreference = 'Stop'
 $home_ = $env:USERPROFILE
 $hub = Join-Path $home_ '.agents'
@@ -56,8 +61,10 @@ if (Test-Path (Join-Path $hub '.git')) {
         Step "first PC: new hub from this kit (private repo $full will be created)"
         New-Item -ItemType Directory -Force $staging | Out-Null
         # Kit-only files stay out: README.md becomes the hub home page (wiki-home.mjs writes it).
-        robocopy $kit $staging /E /XD .git /XF README.md LICENSE /NFL /NDL /NJH /NJS /NP | Out-Null
+        # (/XF would drop every README.md, the plugins' too, so the two top-level files go afterwards.)
+        robocopy $kit $staging /E /XD .git /NFL /NDL /NJH /NJS /NP | Out-Null
         if ($LASTEXITCODE -ge 8) { throw "could not copy the kit into $staging" }
+        Remove-Item (Join-Path $staging 'README.md'), (Join-Path $staging 'LICENSE') -ErrorAction SilentlyContinue
         $fresh = $true
     }
     if (Test-Path $hub) {
@@ -129,7 +136,59 @@ if (-not (Test-Path (Join-Path $hub 'rag\node_modules\@huggingface\transformers'
 Step 'AI wiki hooks and MCP server'
 node --no-warnings (Join-Path $hub 'install-rag-hooks.mjs')
 
-# 6. scheduled tasks
+# 6. Orca: CLI on the user PATH, then the two plugins (Orca asks the person to approve each)
+$orcaBin = Join-Path $env:LOCALAPPDATA 'Programs\orca\resources\bin'
+$orcaExe = Join-Path $orcaBin 'orca.exe'
+$orcaLater = @()
+if (Test-Path $orcaExe) {
+    $k = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+    $raw = $k.GetValue('Path', '', 'DoNotExpandEnvironmentNames')
+    if (-not (($raw -split ';') | Where-Object { [Environment]::ExpandEnvironmentVariables($_).TrimEnd('\') -ieq $orcaBin })) {
+        $k.SetValue('Path', ($raw.TrimEnd(';') + ';' + $orcaBin).TrimStart(';'), 'ExpandString')
+        # an empty user variable set through .NET makes Windows tell running programs that PATH changed
+        [Environment]::SetEnvironmentVariable('LLM_WIKI_PATH_REFRESH', $null, 'User')
+        Step 'Orca CLI added to PATH (new terminals)'
+    }
+    $k.Close()
+    if (-not $NoOrcaPlugins) {
+        # `orca plugin dev load` answers exit 3 (approval_required) with the access the plugin asks
+        # for and a fingerprint; the person running setup reads it and approves (or not) here.
+        function Invoke-Orca([string[]]$OrcaArgs) {
+            $eap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+            $enc = $null; try { $enc = [Console]::OutputEncoding; [Console]::OutputEncoding = [Text.Encoding]::UTF8 } catch { }
+            try { $out = (& $orcaExe @OrcaArgs 2>&1 | ForEach-Object { "$_" }) -join "`n"; $code = $LASTEXITCODE }
+            catch { $out = "$_"; $code = 1 }
+            finally { if ($enc) { try { [Console]::OutputEncoding = $enc } catch { } }; $ErrorActionPreference = $eap }
+            $json = $null; $i = $out.IndexOf('{')
+            if ($i -ge 0) { try { $json = $out.Substring($i) | ConvertFrom-Json } catch { } }
+            [pscustomobject]@{ Code = $code; Out = $out; Json = $json }
+        }
+        foreach ($p in 'agent-history', 'wiki-dashboard') {
+            $dir = Join-Path $hub "orca-plugins\$p"
+            Step "Orca plugin $p"
+            $r = Invoke-Orca @('plugin', 'dev', 'load', $dir, '--json')
+            $ok = ($r.Code -eq 0)
+            $d = if ($r.Json -and $r.Json.error) { $r.Json.error.data } else { $null }
+            if (-not $ok -and $r.Code -eq 3 -and $d -and $d.approvalFingerprint) {
+                Write-Host "    '$($d.name)' $($d.version) asks Orca for:"
+                Write-Host "    - $($d.grants.executionDescription)"
+                foreach ($c in @($d.grants.capabilities)) { if ($c) { Write-Host "    - $($c.description)" } }
+                $ans = Read-Host '    Approve and load it? [y/N]'
+                if ($ans -match '^\s*(y|yes)\s*$') {
+                    $r = Invoke-Orca @('plugin', 'dev', 'load', $dir, '--approve', $d.approvalFingerprint, '--json')
+                    $ok = ($r.Code -eq 0)
+                } else { Write-Host '    not approved: skipped' }
+            }
+            if ($ok) { Write-Host '    loaded' }
+            else {
+                if ($r.Code -ne 3) { Write-Warning "could not load the Orca plugin $p (is Orca running?): $(($r.Out -split "`n")[0])" }
+                $orcaLater += "orca plugin dev load `"$dir`""
+            }
+        }
+    }
+}
+
+# 7. scheduled tasks
 Step 'scheduled task AI-Agents-Maintenance'
 $user = "$env:USERDOMAIN\$env:USERNAME"
 $action = New-ScheduledTaskAction -Execute "$env:windir\System32\wscript.exe" -Argument "//B //Nologo `"$hub\run-maintenance.vbs`""
@@ -145,4 +204,12 @@ $liveAction = New-ScheduledTaskAction -Execute "$env:windir\System32\wscript.exe
 $liveSet = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero)
 Register-ScheduledTask -TaskName 'AI-Agents-Live' -Description 'llm-wiki: live recorder for all coding agents (~\.agents\live-archiver.mjs)' -Action $liveAction -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $user) -Settings $liveSet -Principal $pr -Force | Out-Null
 Start-ScheduledTask -TaskName 'AI-Agents-Live'
+
+Step 'scheduled task AI-Agents-Dashboard'
+$dashAction = New-ScheduledTaskAction -Execute "$env:windir\System32\wscript.exe" -Argument "//B //Nologo `"$hub\dashboard\run-dashboard.vbs`""
+Register-ScheduledTask -TaskName 'AI-Agents-Dashboard' -Description 'llm-wiki: LLM wiki dashboard (~\.agents\dashboard\server.mjs, http://127.0.0.1)' -Action $dashAction -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $user) -Settings $liveSet -Principal $pr -Force | Out-Null
+Start-ScheduledTask -TaskName 'AI-Agents-Dashboard'
+
 Step "done. Hub: $hub   Logs: $hub\logs   Private repo: https://github.com/$full"
+Step 'Dashboard: http://127.0.0.1:47392 (port: dashboard.port in ~\.agents\config)'
+if ($orcaLater.Count) { Step 'Orca plugins not loaded yet. With Orca open, run (it prints the --approve command to finish):'; $orcaLater | ForEach-Object { Write-Host "    $_" } }

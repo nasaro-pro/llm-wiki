@@ -130,12 +130,15 @@ const logLines = (fs.existsSync(path.join(WIKI, 'log.md')) ? fs.readFileSync(pat
     `| ${link('live-archiver.mjs', 'live-archiver.mjs')} | 모든 에이전트 대화 저장소를 감시해 몇 초 안에 기록, 몇 분마다 이 저장소에 업로드 (로그온 시 자동 시작) |`,
     `| ${link('conversation-archive.mjs', 'conversation-archive.mjs')} | 대화 → 마크다운 원본·작업 기록 (비밀값 가림) |`,
     `| ${link('wiki-ingest.mjs', 'wiki-ingest.mjs')} | 2시간마다 대화 8개씩 LLM이 위키에 정리 |`,
+    `| ${link('wiki-home.mjs', 'wiki-home.mjs')} | 이 홈 페이지와 에이전트별 목록 생성 |`,
+    `| ${link('skills-sync.ps1', 'skills-sync.ps1')} | 공유 스킬을 Claude Code에 연결 |`,
     `| ${link('wiki-rag.mjs', 'wiki-rag.mjs')} | 위키 검색(키워드+임베딩)과 에이전트 훅 |`,
     `| ${link('wiki-mcp.mjs', 'wiki-mcp.mjs')} | 모든 AI 앱에 위키·스킬을 주는 MCP 서버 \`ai-wiki\` |`,
     `| ${link('import-chat-export.mjs', 'import-chat-export.mjs')} | claude.ai·ChatGPT 내보내기 ZIP 가져오기 |`,
-    `| ${link('wiki-home.mjs', 'wiki-home.mjs')} | 이 홈 페이지와 에이전트별 목록 생성 |`,
-    `| ${link('skills-sync.ps1', 'skills-sync.ps1')} | 공유 스킬을 Claude Code에 연결 |`,
     `| ${link('cloud-sync.ps1', 'cloud-sync.ps1')} | 이 저장소와 동기화 |`,
+    `| ${link('dashboard', 'dashboard/DESIGN.md')} | 위키 대시보드 http://127.0.0.1:47392 (로그온 시 자동 시작) |`,
+    `| ${link('orca-plugins/agent-history', 'orca-plugins/agent-history/README.md')} | Orca "대화 기록" 패널 |`,
+    `| ${link('orca-plugins/wiki-dashboard', 'orca-plugins/wiki-dashboard/README.md')} | Orca 상태 표시줄 "위키" 버튼 |`,
     `| ${link('setup-this-pc.ps1', 'setup-this-pc.ps1')} | 새 PC 설치 한 번에 |`, '');
   write(path.join(HUB, 'README.md'), L.join('\n'));
 }

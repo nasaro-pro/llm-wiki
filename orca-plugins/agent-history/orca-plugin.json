@@ -1,0 +1,57 @@
+{
+  "manifestVersion": 2,
+  "id": "agent-history",
+  "name": "대화 기록",
+  "version": "0.9.0",
+  "description": "Every coding agent's past conversations, filed by work folder or into folders you make, hideable, searchable; click one to continue it in Orca.",
+  "license": "MIT",
+  "engines": {
+    "orca": ">=1.4.259"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "agent-history",
+        "title": "대화 기록",
+        "icon": "book",
+        "entry": "panel/index.html"
+      }
+    ],
+    "commands": [
+      {
+        "id": "history.toggle-sidebar",
+        "title": "대화 기록: 오른쪽 사이드바 열기/닫기",
+        "action": "sidebar.right.toggle"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "history",
+        "text": "대화 기록",
+        "icon": "book",
+        "tooltip": "대화 기록 (실시간) · 누르면 오른쪽 사이드바",
+        "command": "history.toggle-sidebar"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "workspace:write"
+    },
+    {
+      "kind": "agent:launch"
+    },
+    {
+      "kind": "terminal:send"
+    },
+    {
+      "kind": "history:read"
+    }
+  ]
+}

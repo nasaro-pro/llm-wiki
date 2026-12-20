@@ -192,8 +192,8 @@ orca plugin dev load "$env:USERPROFILE\.agents\orca-plugins\wiki-dashboard"
   - 1: 규칙 없음(AI 원래대로)
   - 2: 목적이 불분명하거나 결과물 종류가 갈릴 때, 되돌리기 어려운 행동 전에만 묻기
   - 3: 목적·대상·범위·결과물·방법·완료 기준 중 확정 안 된 것은 먼저 묻기
-  - 4: 3에 더해 이름·위치·문구 같은 세부도 묻기. 실행 전에 이해한 내용을 근거·방법·이유와 함께 답변 본문에 써서 채팅으로 승인받기(질문 창에 넣지 않음)
-  - 5: 4에 더해 실행 전에 근거와 이유를 갖춘 실무 수준의 작업 계획서(전후 비교 포함)를 답변 본문에 써서 채팅으로 승인받고, 작업 중 판단할 일마다 묻기
+  - 4: 3에 더해 이름·위치·문구 같은 세부도 묻기. 실행 전에 근거와 이유를 갖춘 실무 수준의 작업 계획서(파일 단위 변경과 전후 비교 포함)를 답변 본문에 써서 보고하고 채팅으로 승인받기(질문 창에 넣지 않음)
+  - 5: 4에 더해 구현의 모든 단계를 코드 수준(어느 파일의 어느 메소드로, 어디서 무엇을 해서 어디서 무엇을 하게 하는지)까지 근거·이유를 붙여 하나하나 묻고, 계획서도 메소드 단위로 쓰기. 작업 중 판단할 일마다 묻기
 - `rules.korean`: 모든 AI가 한국어로 답합니다.
 - `rules.format`: `lib/agent-format.mjs`의 `FORMAT_RULES`에 직접 적은 답변 형식을 질문마다 붙입니다. 처음에는 비어 있어서 켜도 아무것도 들어가지 않습니다.
 
@@ -445,8 +445,8 @@ These put the same answering rules into every agent. Right after setup they are 
   - 1: no rule (the AI's own behavior)
   - 2: ask only when the goal is unclear or the kind of result could differ, and before hard-to-undo actions
   - 3: ask first about anything not settled (goal, target, scope, result, method, done criteria)
-  - 4: 3, plus details such as names, locations and wording. Before acting, the AI writes what it understood (with where each point was settled, how and why) in its reply and waits for your approval in chat (not in a question window)
-  - 5: 4, but before acting a project-grade work plan (how and why for every part, before/after excerpts) is written in the reply and approved in chat, and every judgement call during the work is asked
+  - 4: 3, plus details such as names, locations and wording. Before acting, the AI reports a project-grade work plan (how and why for every part, changes per file with before/after excerpts) in its reply and waits for your approval in chat (not in a question window)
+  - 5: 4, plus every implementation step asked down to code (which method in which file, what it does, who calls it and what it calls), each option with its grounds and reasons; the plan lists the changes per method, and every judgement call during the work is asked
 - `rules.korean`: every AI answers in Korean.
 - `rules.format`: adds the answer format you write into `FORMAT_RULES` in `lib/agent-format.mjs` to every prompt. It starts empty, so turning it on adds nothing until you write rules.
 

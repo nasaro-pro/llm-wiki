@@ -83,6 +83,7 @@ powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\llm-wiki\setup-this-p
 │  ├─ raw/<PC>/                 자동 기록 원본 (읽기 전용)
 │  │  ├─ conversations/<에이전트>/<YYYY-MM>/…md
 │  │  ├─ worklog/<YYYY-MM-DD>.md
+│  │  ├─ 알림/<YYYY-MM>.md       agent-board 알림 통로의 요약·보고 (최신이 위, 위키 정리가 주제 페이지에 녹임)
 │  │  └─ 목록.md
 │  └─ wiki/{projects,topics,daily}/   LLM이 쓰는 페이지
 ├─ config/
@@ -336,6 +337,7 @@ After setup you can delete the kit folder (`~/llm-wiki`). The working copy lives
 │  ├─ raw/<PC>/                 recorded source files (read-only)
 │  │  ├─ conversations/<agent>/<YYYY-MM>/…md
 │  │  ├─ worklog/<YYYY-MM-DD>.md
+│  │  ├─ 알림/<YYYY-MM>.md       summaries and reports from agent-board's notices (newest first; the ingest folds them into topic pages)
 │  │  └─ 목록.md                list of all conversations
 │  └─ wiki/{projects,topics,daily}/   pages the LLM writes
 ├─ config/

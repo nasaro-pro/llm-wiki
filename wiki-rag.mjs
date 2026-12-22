@@ -27,6 +27,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { firstRun } from './lib/hook-once.mjs';
 import { spawnSync } from 'node:child_process';
 
 const HOME = os.homedir();
@@ -552,7 +553,7 @@ async function hook(agent) {
   const cwd = e.cwd || e.workspacePaths?.[0] || process.cwd();
   const ag = agent === 'antigravity';
   let context = '';
-  if (/prompt|beforeagent/i.test(event) || (ag && /preinvocation/i.test(event) && newAntigravityMessage(e, prompt))) {
+  if ((/prompt|beforeagent/i.test(event) && firstRun('wiki', e)) || (ag && /preinvocation/i.test(event) && newAntigravityMessage(e, prompt))) {
     const t0 = Date.now();
     const previous = previousPrompts(e.transcript_path || e.transcriptPath, prompt);
     const d = await promptDecision(prompt, cwd, { previous });

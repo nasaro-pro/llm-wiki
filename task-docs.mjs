@@ -23,6 +23,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
+import { firstRun } from './lib/hook-once.mjs';
 import { hybridSearch, passes, promptText, searchText, logInjection, readStdin, WIKI_DIR } from './wiki-rag.mjs';
 import { loadConfig } from './lib/config.mjs';
 import { redact } from './lib/redact.mjs';
@@ -264,7 +265,7 @@ async function hook(agent) {
         const doc = listDocs().find((d) => d.rel === (chosenHere(transcript, state)?.rel || state.rel));
         if (doc) { text = fullText(doc); writeState(file, { ...state, rel: doc.rel, seen: true, at: Date.now(), pos: sizeOf(transcript) }); }
       }
-    } else if (/prompt|beforeagent/i.test(event) || (ag && /preinvocation/i.test(event))) {
+    } else if ((/prompt|beforeagent/i.test(event) && firstRun('task', e)) || (ag && /preinvocation/i.test(event))) {
       // Antigravity runs this before every model call: answer the first one after a new user message
       const h = createHash('sha1').update(prompt).digest('hex');
       if (!ag || (prompt.trim() && state.h !== h)) {

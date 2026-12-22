@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
+import { firstRun } from './lib/hook-once.mjs';
 
 const agent = process.argv[process.argv.indexOf('--agent') + 1] || 'claude';
 const ag = agent === 'antigravity';
@@ -42,7 +43,7 @@ try {
   const e = await readStdin();
   const event = String(e.hook_event_name || e.hookEventName || e.event || '');
   const prompt = String(e.prompt ?? e.user_prompt ?? e.input ?? e.lastUserInput ?? '');
-  const due = ag ? /preinvocation/i.test(event) && newAntigravityMessage(e, prompt) : /prompt|beforeagent/i.test(event);
+  const due = ag ? /preinvocation/i.test(event) && newAntigravityMessage(e, prompt) : /prompt|beforeagent/i.test(event) && firstRun('format', e);
   if (due) {
     const { FORMAT_HOOK } = await import('./lib/agent-format.mjs');
     if (FORMAT_HOOK) {

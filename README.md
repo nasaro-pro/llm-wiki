@@ -140,7 +140,7 @@ node --no-warnings "$env:USERPROFILE\.agents\dashboard\ensure.mjs"       # 대�
 - **만들고 고치는 쪽**: 위키 정리가 아니라 그 작업을 하는 대화의 AI입니다. 문서가 없으면 지난 원본 대화를 찾아 읽고 만듭니다. 모든 작업의 문서를 미리 만들지는 않습니다. 간단한 질문이나 조회에는 만들지 않습니다.
 - **내용**: `한 줄 요약`, `현재 상태`, `남은 일`은 꼭 있고, 나머지는 20개 항목 목록에서 AI가 작업에 맞게 고릅니다. 최대 9,000자입니다. 쓰는 법은 [`skills/ai-wiki/references/task-doc.md`](skills/ai-wiki/references/task-doc.md)에 있습니다.
 - **훅이 없는 앱**: OpenCode와 Copilot CLI, VS Code에는 지침 파일에 짧은 규칙이 들어가고, 그 밖의 앱은 MCP 도구 `task_doc_find`, `task_doc_save`를 씁니다.
-- **Codex**: 새 훅이 들어가면 Codex가 한 번 승인을 묻습니다. 승인해야 작업 문서가 붙습니다.
+- **Codex**: 훅이 새로 들어가거나 바뀌면 Codex가 한 번 승인을 묻습니다. 승인해야 위키 구절과 작업 문서가 붙습니다. Codex는 훅이 붙이는 글을 2,500토큰에서 자르므로, 두 훅 모두 한도를 8,000토큰(`additionalContextLimit`)으로 등록합니다.
 - 끄려면 설정 `task.enabled`를 `false`로 바꾸세요.
 
 ```powershell
@@ -419,7 +419,7 @@ A work document holds the whole story and the current state of one piece of work
 - **Who writes it**: the AI in the conversation doing the work, not the organizing run. If there is no document, it finds and reads the past conversations and writes one. Documents are not made for everything in advance, and not for simple questions or lookups.
 - **Contents**: `한 줄 요약` (summary), `현재 상태` (current state) and `남은 일` (what is left) are required. The AI picks the rest from a list of 20 sections. The limit is 9,000 characters. The guide is [`skills/ai-wiki/references/task-doc.md`](skills/ai-wiki/references/task-doc.md) (Korean).
 - **Apps without hooks**: OpenCode, Copilot CLI and VS Code get a short rule in their instruction files. Other apps use the MCP tools `task_doc_find` and `task_doc_save`.
-- **Codex** asks once to approve the new hook. Work documents are added only after you approve it.
+- **Codex** asks once to approve a hook that is new or changed. Wiki passages and work documents are added only after you approve. Codex cuts a hook's text at 2,500 tokens, so both hooks are registered with a limit of 8,000 (`additionalContextLimit`).
 - To turn this off, set `task.enabled` to `false`.
 
 ```powershell

@@ -54,8 +54,11 @@ function unmerge(file, events, mark) {
 const TASK_MARK = 'task-docs.mjs';
 const TASK_HOOK_FILE = path.join(HOME, '.agents', TASK_MARK).replace(/\\/g, '/');
 const tcmd = (agent) => `node --no-warnings "${TASK_HOOK_FILE}" hook --agent ${agent}`;
-// Codex cuts a hook's text at 2,500 tokens (about 3,300 Korean characters) unless its entry says otherwise.
-const taskHook = (file, event, agent, timeout) => merge(file, [event], { type: 'command', command: tcmd(agent), timeout, ...(agent === 'codex' ? { additionalContextLimit: 8000 } : {}) }, TASK_MARK);
+// Codex cuts a hook's text in the middle at 2,500 tokens (bytes / 4) unless its entry says otherwise. The wiki
+// hook's text reaches about 3,200 (5,300 with the longest intent rule), a full work document about 7,000.
+// Codex asks the person to approve an entry again when it changes, so both hooks use one roomy value.
+const CODEX_LIMIT = { additionalContextLimit: 8000 };
+const taskHook = (file, event, agent, timeout) => merge(file, [event], { type: 'command', command: tcmd(agent), timeout, ...(agent === 'codex' ? CODEX_LIMIT : {}) }, TASK_MARK);
 const compactHook = (file) => merge(file, ['SessionStart'], { type: 'command', command: tcmd('claude'), timeout: 10 }, TASK_MARK, 'compact');
 // Until 2026-12-22 the wiki hook also ran at session start (the folder's project page): take that out.
 const noSessionStart = (file) => unmerge(file, ['SessionStart'], MARK);
@@ -68,16 +71,24 @@ function merge(file, events, entry, mark = MARK, matcher = '') {
     try { json = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return `${file}: not valid JSON, left alone`; }
   }
   json.hooks ??= {};
-  let added = 0;
+  let added = 0, updated = 0;
   for (const ev of events) {
     json.hooks[ev] ??= [];
-    if (JSON.stringify(json.hooks[ev]).includes(mark)) continue;
+    if (JSON.stringify(json.hooks[ev]).includes(mark)) {
+      // already there: only the text limit (Codex) is brought up to date, in place
+      for (const h of json.hooks[ev].flatMap((g) => g.hooks || [])) {
+        if (!entry.additionalContextLimit || !String(h.command).includes(mark) || h.additionalContextLimit === entry.additionalContextLimit) continue;
+        h.additionalContextLimit = entry.additionalContextLimit;
+        updated++;
+      }
+      continue;
+    }
     json.hooks[ev].push({ ...(matcher ? { matcher } : {}), hooks: [entry] });
     added++;
   }
-  if (!added) return `${file}: already set`;
+  if (!added && !updated) return `${file}: already set`;
   save(file, json);
-  return `${file}: added ${added} hook(s)`;
+  return `${file}: ${[added && `added ${added} hook(s)`, updated && `text limit set on ${updated} hook(s)`].filter(Boolean).join(', ')}`;
 }
 
 function orcaClaudeProfiles() {
@@ -169,7 +180,7 @@ const results = [
   ...mcpResults,
   ...(RULES_ONLY ? [] : [
     merge(path.join(HOME, '.claude', 'settings.json'), ['UserPromptSubmit'], { type: 'command', command: cmd('claude'), timeout: 10 }),
-    merge(path.join(HOME, '.codex', 'hooks.json'), ['UserPromptSubmit'], { type: 'command', command: cmd('codex'), timeout: 10 }),
+    merge(path.join(HOME, '.codex', 'hooks.json'), ['UserPromptSubmit'], { type: 'command', command: cmd('codex'), timeout: 10, ...CODEX_LIMIT }),
     merge(path.join(HOME, '.gemini', 'settings.json'), ['BeforeAgent'], { type: 'command', command: cmd('gemini'), timeout: 10000 }),
     ...[path.join(HOME, '.claude', 'settings.json'), ...orcaClaudeProfiles()].flatMap((f) => [noSessionStart(f), taskHook(f, 'UserPromptSubmit', 'claude', 10), compactHook(f)]),
     noSessionStart(path.join(HOME, '.codex', 'hooks.json')),

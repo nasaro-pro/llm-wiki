@@ -5,10 +5,13 @@
 //   node wiki-rag.mjs hook --agent claude|codex|gemini|antigravity   (hook command; reads the event on stdin)
 //
 // Hooks:
-//   session start  -> the wiki's page for the project in this folder (summary, status, open items)
 //   each prompt    -> the few passages that best match the prompt, only when they really match
+// (Until 2026-12-22 a session start also added the project page of the folder. The work documents in
+// wiki/tasks replaced that: task-docs.mjs, a hook of its own.)
 // Injected text is capped (~5,000 characters) and marked as reference data, not instructions.
-// Every passage that passes the relevance bar goes in, until the cap is reached (no count limit).
+// Every passage that passes the relevance bar goes in, newest first, until the cap is reached (no count
+// limit). Only topic and daily pages: wiki/projects is kept as a map to the original conversations and
+// wiki/tasks is attached whole by task-docs.mjs, so neither comes in as passages.
 //
 // Search: wiki pages (wiki/wiki/**) split at "##" headings; Korean is matched on character
 // bigrams (handles particles: 챗봇을 ~ 챗봇), Latin on lowercase words; ranked with BM25.
@@ -179,7 +182,7 @@ function chunkPage(file, CHUNK) {
   const text = fs.readFileSync(file, 'utf8');
   const rel = path.relative(WIKI, file).replace(/\\/g, '/');
   const title = (text.match(/^#\s+(.+)$/m) || [, path.basename(file, '.md')])[1].trim();
-  const kind = rel.split('/')[1] || '';           // projects | topics | daily
+  const kind = rel.split('/')[1] || '';           // tasks | topics | daily | projects
   const parts = text.split(/^(?=##\s)/m);
   const chunks = [];
   for (const part of parts) {
@@ -246,13 +249,16 @@ export function loadIndex() {
 }
 
 // ---------- search (BM25) ----------
-export function search(query, { limit = 4, boostRel = null } = {}) {
+/** Page kinds the hooks' passages come from; other callers name the kinds they want. */
+export const PASSAGE_KINDS = ['topics', 'daily'];
+export function search(query, { limit = 4, boostRel = null, kinds = PASSAGE_KINDS } = {}) {
   const idx = loadIndex();
   const q = [...new Set(tokens(query))];
   if (!q.length) return [];
   const k1 = 1.4, b = 0.75;
   const scored = [];
   for (const d of idx.docs) {
+    if (!kinds.includes(d.kind)) continue;
     let s = 0, hits = 0;
     for (const t of q) {
       const f = d.tf[t];
@@ -296,32 +302,6 @@ function renderCounted(passages) {
     used++;
   }
   return { text: out, used };
-}
-
-export function projectContext(cwd) {
-  if (!cwd) return '';
-  const base = path.basename(cwd.replace(/[\\/]+$/, ''));
-  if (!base || base.length < 2 || /^(user|users|desktop|documents|home)$/i.test(base)) return '';
-  const idx = loadIndex();
-  // pages that mention this folder by full path or by name
-  const norm = (s) => s.toLowerCase().replace(/\\/g, '/');
-  const full = norm(cwd);
-  const pages = {};
-  for (const d of idx.docs) {
-    if (d.kind !== 'projects') continue;
-    const t = norm(d.text);
-    const w = (t.includes(full) ? 3 : 0) + (t.includes(norm(base)) ? 1 : 0);
-    if (w) pages[d.rel] = (pages[d.rel] || 0) + w;
-  }
-  const best = Object.entries(pages).sort((a, b) => b[1] - a[1])[0];
-  if (!best || best[1] < 2) return '';
-  projectContext.lastPage = best[0];   // for the injection log
-  // Short sections first, the (often very long) current status last, so it only takes what room is left.
-  const order = [/한 줄 요약/, /목표/, /남은 일/, /주요 결정/, /현재 상태/];
-  const rank = (h) => order.findIndex((r) => r.test(h));
-  const passages = idx.docs.filter((d) => d.rel === best[0] && rank(d.heading) >= 0)
-    .sort((a, b) => rank(a.heading) - rank(b.heading));   // stable: a section's passages keep their order
-  return passages.length ? render(passages) : '';   // all of those sections, up to MAX_CONTEXT
 }
 
 export async function promptContext(prompt, cwd) {
@@ -403,17 +383,27 @@ export function previousPrompts(transcriptPath, current = '') {
 
 /** What the prompt hook decides, with the reasons: { text, skip?, mode?, hits?, good?, used?, context? }.
  *  previous: the person's earlier messages in this conversation, oldest first (see contextOf). */
-export async function promptDecision(prompt, cwd, { previous = [] } = {}) {
+/** The searchable text of a prompt, or why it is not searched: { p } or { skip }. */
+export function promptText(prompt) {
   const raw = String(prompt || '').trim();
-  if (raw.startsWith('/')) return { text: '', skip: 'short' };
-  if (/AGENTS\.md를 읽고|이 폴더는 내 AI 위키다/.test(raw)) return { text: '', skip: 'system' };   // the wiki's own runs
+  if (raw.startsWith('/')) return { skip: 'short' };
+  if (/AGENTS\.md를 읽고|이 폴더는 내 AI 위키다/.test(raw)) return { skip: 'system' };   // the wiki's own runs
   const p = searchText(raw);
-  if (!p && raw.length >= 6) return { text: '', skip: 'system' };   // only system notices / IDE tags
-  if (p.length < 6) return { text: '', skip: 'short' };
+  if (!p && raw.length >= 6) return { skip: 'system' };   // only system notices / IDE tags
+  if (p.length < 6) return { skip: 'short' };
+  return { p };
+}
+
+export async function promptDecision(prompt, cwd, { previous = [] } = {}) {
+  const { p, skip } = promptText(prompt);
+  if (skip) return { text: '', skip };
   const context = contextOf(previous);
   // every fused candidate (keyword top 10 + similarity top 12); the bars decide what goes in
   const { hits, mode, asked, recent } = await hybridSearch(p, { limit: 30, semanticQuery: context.length ? [...context, p].join('\n') : p });
-  const good = hits.filter((h) => passes(h, mode));
+  // What passed goes in newest first (the days a question names stay ahead); the bars are not lowered for
+  // recent passages, so nothing unrelated gets in by being new.
+  const good = hits.filter((h) => passes(h, mode))
+    .sort((a, b) => (b.forced ? 1 : 0) - (a.forced ? 1 : 0) || (a.forced ? 0 : String(b.cdate || '').localeCompare(String(a.cdate || ''))));
   const r = good.length ? renderCounted(good) : { text: '', used: 0 };   // no count limit: stops at MAX_CONTEXT
   return { text: r.text, mode, hits, good, used: r.used, asked, recent, context: context.length };
 }
@@ -429,11 +419,11 @@ export let Z_ALONE = DEFAULTS.zAlone;
 export let Z_KEYWORD = DEFAULTS.zKeyword;
 const keywordOk = (h) => { const s = settings(); return !!h && h.coverage >= s.kwCoverage && h.score >= s.kwScore; };
 
-async function semanticFromService(q, ids) {
+async function semanticFromService(q, ids, kinds) {
   try {
     const info = JSON.parse(fs.readFileSync(path.join(HUB, 'state', 'wiki-rag-service.json'), 'utf8'));
     const r = await fetch(`http://127.0.0.1:${info.port}/semantic`, {
-      method: 'POST', body: JSON.stringify({ q, ids }), signal: AbortSignal.timeout(2500)
+      method: 'POST', body: JSON.stringify({ q, ids, kinds }), signal: AbortSignal.timeout(2500)
     });
     if (!r.ok) return null;
     const j = await r.json();
@@ -447,13 +437,13 @@ async function semanticFromService(q, ids) {
  *  Time-aware (see "time" above): asked days put their daily pages first (forced: true) and lift
  *  passages that mention them; "최근"-type questions lift newer passages among the candidates.
  *  Questions without such words are ranked exactly as before. */
-export async function hybridSearch(q, { limit = 4, semanticQuery = q } = {}) {
+export async function hybridSearch(q, { limit = 4, semanticQuery = q, kinds = PASSAGE_KINDS } = {}) {
   const asked = askedDays(q);
   const recent = asksRecent(q);
   const timed = asked.length > 0 || recent;
-  const kw = search(q, { limit: 10 });
+  const kw = search(q, { limit: 10, kinds });
   // similarity may read more than the keywords do (the conversation so far: promptDecision)
-  const sem = await semanticFromService(String(semanticQuery || q).slice(0, 2000), kw.map((h) => h.id));
+  const sem = await semanticFromService(String(semanticQuery || q).slice(0, 2000), kw.map((h) => h.id), kinds);
   let mode, hits;
   if (!sem) {
     mode = 'keyword';
@@ -469,7 +459,7 @@ export async function hybridSearch(q, { limit = 4, semanticQuery = q } = {}) {
     hits = [...rrf.entries()].sort((a, b) => b[1] - a[1]).map(([id, fused]) => {
       const k = kw.find((h) => h.id === id);
       const d = k || byId.get(id);
-      return d && { ...d, tf: undefined, score: k?.score ?? 0, coverage: k?.coverage ?? 0, keywordOk: keywordOk(k), z: zOf.get(id) ?? null, fused };
+      return d && kinds.includes(d.kind) && { ...d, tf: undefined, score: k?.score ?? 0, coverage: k?.coverage ?? 0, keywordOk: keywordOk(k), z: zOf.get(id) ?? null, fused };
     }).filter(Boolean);
   }
   if (timed) {
@@ -484,7 +474,7 @@ export async function hybridSearch(q, { limit = 4, semanticQuery = q } = {}) {
   hits = hits.filter((h) => (per[h.rel] = (per[h.rel] || 0) + 1) <= 2);
   // the daily pages of the asked days (newest first, at most a week of them), ahead of everything
   let forced = [];
-  if (asked.length) {
+  if (asked.length && kinds.includes('daily')) {
     const idx = loadIndex();
     for (const day of asked.slice(0, 7)) {
       forced.push(...idx.docs.filter((d) => d.rel === `wiki/daily/${day}.md`).slice(0, 3)
@@ -498,7 +488,7 @@ export async function hybridSearch(q, { limit = 4, semanticQuery = q } = {}) {
 
 // ---------- injection log (for the dashboard) ----------
 const round = (n) => (typeof n === 'number' && Number.isFinite(n) ? Math.round(n * 100) / 100 : n);
-async function logInjection(rec) {
+export async function logInjection(rec) {
   try {
     const { redact } = await import('./lib/redact.mjs');
     const line = JSON.stringify({
@@ -530,7 +520,7 @@ async function logInjection(rec) {
 }
 
 // ---------- hook adapter ----------
-async function readStdin() {
+export async function readStdin() {
   if (process.stdin.isTTY) return {};
   let s = '';
   for await (const c of process.stdin) s += c;
@@ -562,10 +552,7 @@ async function hook(agent) {
   const cwd = e.cwd || e.workspacePaths?.[0] || process.cwd();
   const ag = agent === 'antigravity';
   let context = '';
-  if (/session.?start/i.test(event)) {
-    context = projectContext(cwd);
-    await logInjection({ agent, event, kind: 'session', cwd, page: context ? projectContext.lastPage : null, chars: context.length });
-  } else if (/prompt|beforeagent/i.test(event) || (ag && /preinvocation/i.test(event) && newAntigravityMessage(e, prompt))) {
+  if (/prompt|beforeagent/i.test(event) || (ag && /preinvocation/i.test(event) && newAntigravityMessage(e, prompt))) {
     const t0 = Date.now();
     const previous = previousPrompts(e.transcript_path || e.transcriptPath, prompt);
     const d = await promptDecision(prompt, cwd, { previous });
@@ -604,19 +591,19 @@ try {
     console.log(`indexed ${idx.n} passages`);
   } else if (cmd === 'search') {
     const q = rest.join(' ');
-    const { mode, hits, asked, recent } = await hybridSearch(q, { limit: 6 });
+    const { mode, hits, asked, recent } = await hybridSearch(q, { limit: 6, kinds: ['tasks', 'topics', 'daily'] });
     console.log(`mode: ${mode}${asked?.length ? ` · asked days: ${asked.slice(0, 7).join(', ')}` : ''}${recent ? ' · recent first' : ''}`);
     for (const h of hits) console.log(`${h.score.toFixed(1).padStart(5)}  ${(h.coverage * 100).toFixed(0).padStart(3)}%  z ${h.z == null ? '  -  ' : h.z.toFixed(2).padStart(5)}  ${h.keywordOk ? 'K' : ' '}${h.z != null && h.z >= settings().zAlone ? 'S' : ' '}${h.forced ? 'D' : ' '}  ${h.cdate || '          '}  ${h.title} › ${h.heading}  (${h.rel})`);
   } else if (cmd === 'context') {
     const i = rest.indexOf('--cwd');
     const cwd = i >= 0 ? rest[i + 1] : '';
     const q = (i >= 0 ? rest.filter((_, k) => k !== i && k !== i + 1) : rest).join(' ');
-    console.log(q ? await promptContext(q, cwd) : projectContext(cwd));
+    console.log(await promptContext(q, cwd));
   } else if (cmd === 'hook') {
     const i = rest.indexOf('--agent');
     await hook(i >= 0 ? rest[i + 1] : 'claude');
   } else if (cmd !== '__imported__') {
-    console.log('usage: wiki-rag.mjs index | search <q> | context [--cwd <dir>] [q] | hook --agent claude|codex|gemini|antigravity');
+    console.log('usage: wiki-rag.mjs index | search <q> | context [--cwd <dir>] <q> | hook --agent claude|codex|gemini|antigravity');
   }
 } catch (err) {
   // a hook must never break the agent: stay silent on errors (but say so when run by hand)

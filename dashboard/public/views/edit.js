@@ -5,7 +5,7 @@ import { api, esc, fmt, dateTime, ago, toast, modal, confirmBox, pageHash, wikiL
 import { renderMarkdown } from '../md.js';
 
 const TEMPLATES = {
-  projects: (t) => `# ${t}\n\n## 한 줄 요약\n\n\n## 목표\n\n\n## 현재 상태\n\n\n## 주요 결정과 이유\n\n\n## 작업 이력\n\n| 날짜 | 한 줄 | 원본 |\n|---|---|---|\n\n## 관련 파일·명령\n\n\n## 남은 일\n\n`,
+  tasks: (t) => `# ${t}\n\n## 한 줄 요약\n\n\n## 현재 상태\n\n\n## 결정과 이유\n\n\n## 관련 파일\n\n\n## 남은 일\n\n\n## 참고한 원본\n\n`,
   topics: (t) => `# ${t}\n\n## 요약\n\n\n## 핵심 내용\n\n\n## 내 환경에서의 설정·경로\n\n\n## 주의할 점\n\n\n## 출처\n\n`,
   daily: (t) => `# ${t}\n\n## 개요\n\n`,
 };
@@ -65,7 +65,7 @@ export default {
       const w = filter.toLowerCase();
       const ok = (s) => !w || s.toLowerCase().includes(w);
       const leaf = (path, label) => `<a class="leaf${file?.path === path ? ' on' : ''}${file?.path === path && dirty ? ' dirty' : ''}" href="#/edit?f=${encodeURIComponent(path)}" title="${esc(path)}">${esc(label)}</a>`;
-      const kinds = ['meta', 'projects', 'topics', 'daily'];
+      const kinds = ['meta', 'tasks', 'topics', 'daily', 'projects'];
       const wikiGroups = kinds.map((k) => {
         const items = tree.wiki.filter((p) => p.kind === k && ok(`${p.title} ${p.path}`)).sort((a, b) => (k === 'daily' ? b.path.localeCompare(a.path) : a.title.localeCompare(b.title, 'ko')));
         if (!items.length) return '';
@@ -252,7 +252,7 @@ export default {
         body: `<div class="grid" style="gap:10px">
           <div class="seg"><button data-t="wiki" class="on">위키 페이지</button><button data-t="skill">스킬 파일</button></div>
           <div id="n-wiki" class="grid" style="gap:8px">
-            <label class="small">종류 <select id="n-kind"><option value="projects">프로젝트</option><option value="topics">주제</option><option value="daily">일일</option></select></label>
+            <label class="small">종류 <select id="n-kind"><option value="tasks">작업 문서</option><option value="topics">주제</option><option value="daily">일일</option></select></label>
             <label class="small">제목 <input type="text" id="n-title" style="width:100%" placeholder="예: LLM 위키 대시보드"></label>
             <label class="small">파일 이름 <input type="text" id="n-name" class="mono" style="width:100%" placeholder="자동: 제목에서 만듦"></label>
             <div class="faint small">AGENTS.md의 절 양식으로 시작합니다. 만든 뒤 index.md에 한 줄을 넣어 주세요.</div>

@@ -215,6 +215,26 @@ test('chats are grouped by the wiki page about them; user folders, moving and hi
   delete process.env.AI_WIKI_HOST
 })
 
+test('work documents file chats under their project, also through a daily line naming both', async () => {
+  const hub = fixture()
+  process.env.AI_WIKI_HOST = 'PC1'
+  const wiki = path.join(hub, 'wiki', 'wiki')
+  for (const dir of ['projects', 'tasks', 'topics', 'daily']) fs.mkdirSync(path.join(wiki, dir), { recursive: true })
+  const nl = String.fromCharCode(10)
+  // an old project page named like the document's project keeps its folder; it links no chat itself
+  fs.writeFileSync(path.join(wiki, 'projects', 'trip-app.md'), '# 여행 앱 (제주 일정 사이트)' + nl)
+  fs.writeFileSync(path.join(wiki, 'tasks', '여행-앱-일정-화면.md'), '# 여행 앱 - 일정 화면' + nl + '- [원본](<../../raw/PC1/conversations/Codex/b.md>)')
+  // no project page: a folder of its own; the chat is named only in the day's line, a topic links it too
+  fs.writeFileSync(path.join(wiki, 'tasks', 'orca-패널.md'), '# Orca - 패널' + nl)
+  fs.writeFileSync(path.join(wiki, 'topics', 'orca.md'), '# Orca 사용법' + nl + '[1](../../raw/PC1/conversations/Claude/a.md)')
+  fs.writeFileSync(path.join(wiki, 'daily', '2026-12-22.md'), '# 2026-12-22' + nl + '- 패널 ([작업 문서](../tasks/orca-%ED%8C%A8%EB%84%90.md), [원본](../../raw/PC1/conversations/Claude/a.md))')
+  const worker = await mountWorker(main, { host: host() })
+  const f = await worker.request('history.folders')
+  assert.deepEqual(f.folders.map((x) => [x.id, x.kind, x.name, x.count]), [['none', 'none', '분류 전', 2], ['p:orca', 'project', 'Orca', 1], ['p:trip-app', 'project', '여행 앱', 1]])
+  await worker.deactivate()
+  delete process.env.AI_WIKI_HOST
+})
+
 test('continue with another model: same agent resumes the chat, another agent reads the transcript', async () => {
   const hub = fixture()
   fs.mkdirSync(path.join(hub, 'wiki', 'raw', 'PC1', 'conversations', 'Claude'), { recursive: true })

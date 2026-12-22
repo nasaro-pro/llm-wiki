@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { WIKI, PAGES, readText, stat, hash, walk, toPosix, HttpError } from './util.mjs';
 
-const KINDS = ['projects', 'topics', 'daily'];
+const KINDS = ['tasks', 'topics', 'daily', 'projects'];
 const META = ['index.md', 'AGENTS.md', 'log.md'];
 
 /** A wiki-relative path, checked to stay inside the wiki folder. */

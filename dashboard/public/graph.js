@@ -1,13 +1,13 @@
 // Force-directed graph of wiki pages on a canvas: drag nodes, drag the background to pan, wheel
-// to zoom, hover for details, click to open. Kinds: projects / topics / daily (categorical slots
-// 1-3, which stay distinguishable all-pairs), index.md as a neutral ring.
+// to zoom, hover for details, click to open. Kinds: tasks / projects / topics / daily (categorical slots
+// 5 and 1-3, which stay distinguishable all-pairs), index.md as a neutral ring.
 
 import { esc } from './md.js';
 import { showTip, hideTip } from './charts.js';
 
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-const KIND_VAR = { projects: '--s1', topics: '--s2', daily: '--s3' };
-export const KIND_LABEL = { projects: '프로젝트', topics: '주제', daily: '일일', meta: '목차', other: '기타' };
+const KIND_VAR = { tasks: '--s5', projects: '--s1', topics: '--s2', daily: '--s3' };
+export const KIND_LABEL = { tasks: '작업 문서', projects: '옛 프로젝트', topics: '주제', daily: '일일', meta: '목차', other: '기타' };
 
 export function createGraph(canvas, data, { onOpen } = {}) {
   const ctx = canvas.getContext('2d');
@@ -17,7 +17,7 @@ export function createGraph(canvas, data, { onOpen } = {}) {
   const adj = new Map(nodes.map((n) => [n, new Set()]));
   for (const e of edges) { adj.get(e.s).add(e.t); adj.get(e.t).add(e.s); }
   // start: kinds on separate arcs, so the layout settles quickly
-  const kinds = ['projects', 'topics', 'daily', 'meta', 'other'];
+  const kinds = ['tasks', 'projects', 'topics', 'daily', 'meta', 'other'];
   nodes.forEach((n, k) => {
     const a = (kinds.indexOf(n.kind) / kinds.length) * Math.PI * 2 + (k % 17) * 0.09;
     const rr = n.rel === 'index.md' ? 0 : 220 + (k % 7) * 25;
@@ -25,7 +25,7 @@ export function createGraph(canvas, data, { onOpen } = {}) {
   });
   let view = { x: 0, y: 0, k: 1 };
   let hover = null, dragNode = null, panning = null, moved = false;
-  let filter = { kinds: new Set(['projects', 'topics', 'daily', 'meta', 'other']), query: '', labels: false, indexEdges: false };
+  let filter = { kinds: new Set(['tasks', 'projects', 'topics', 'daily', 'meta', 'other']), query: '', labels: false, indexEdges: false };
   const visible = (n) => filter.kinds.has(n.kind) || n.rel === 'index.md' && filter.kinds.has('meta');
   const match = (n) => !filter.query || `${n.title} ${n.rel}`.toLowerCase().includes(filter.query);
 

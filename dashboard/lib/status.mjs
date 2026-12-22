@@ -101,7 +101,7 @@ function wikiLogEntries(n = 12) {
 }
 
 function countPages() {
-  const c = { projects: 0, topics: 0, daily: 0 };
+  const c = { tasks: 0, projects: 0, topics: 0, daily: 0 };
   for (const k of Object.keys(c)) { try { c[k] = fs.readdirSync(path.join(WIKI, 'wiki', k)).filter((f) => f.endsWith('.md')).length; } catch { /* none */ } }
   return c;
 }

@@ -340,8 +340,8 @@ async function allEntries(orca: OrcaWorkerApi): Promise<Entry[]> {
   await workspaces(orca) // folder grouping reads the cached list
   const fromOrca = await loadOrca(orca, known)
   // Chats that ran in an Orca workspace's own folder belong to that workspace (two workspaces can
-  // share a folder, like ~ and a project workspace); the archive does not know which, Orca's history does.
-  // Orca also files every chat from a subfolder under the workspace above it (all of the home folder
+  // share a folder, like ~ and razorbill); the archive does not know which, Orca's history does.
+  // Orca also files every chat from a subfolder under the workspace above it (the whole home folder
   // under ~), so its answer is used only when the folders match.
   const list = workspaceCache?.list ?? []
   for (const e of archive) {
@@ -422,8 +422,10 @@ const chatId = (e: Entry) => `${e.agent}:${(e.id || e.key).toLowerCase()}`
 // Chats are grouped by subject, not by the folder they started in (the Claude app starts most
 // chats in one folder, whatever they are about). The wiki's project and topic pages link every
 // conversation they were written from; a chat goes under the page that links it, a project
-// before a topic, the page linking it most before others. Chats no page links yet (new, or too
-// short for the wiki) are 분류 전.
+// before a topic, the page linking it most before others. The wiki's work documents (tasks/, titled
+// "프로젝트 - 작업") come first: a chat goes under that project when the document links it, or when a line
+// of a daily page names both. (Project pages are no longer written since 2026-12-22.) Chats no page
+// links yet (new, or too short for the wiki) are 분류 전.
 type WikiPage = { id: string; kind: 'project' | 'topic'; title: string; short: string }
 let wikiCache: { at: number; byFile: Map<string, WikiPage>; pages: Map<string, WikiPage> } | null = null
 function wikiIndex(): { byFile: Map<string, WikiPage>; pages: Map<string, WikiPage> } {
@@ -452,6 +454,38 @@ function wikiIndex(): { byFile: Map<string, WikiPage>; pages: Map<string, WikiPa
         votes.set(rel, v)
       }
     }
+  }
+  const read = (dir: string): Array<[string, string]> => {
+    let names: string[] = []
+    try { names = fs.readdirSync(path.join(root, dir)).filter((n) => n.endsWith('.md')) } catch { return [] }
+    return names.flatMap((n): Array<[string, string]> => { try { return [[n.normalize('NFC'), fs.readFileSync(path.join(root, dir, n), 'utf8')]] } catch { return [] } })
+  }
+  const vote = (text: string, id: string, weight: number) => {
+    for (const m of text.matchAll(/raw\/[^/\s]+\/(conversations\/[^)>\n]+?\.md)/g)) {
+      let rel = m[1]!
+      try { rel = decodeURIComponent(rel) } catch { /* already plain */ }
+      rel = rel.normalize('NFC')
+      const v = votes.get(rel) || new Map<string, number>()
+      v.set(id, (v.get(id) || 0) + weight)
+      votes.set(rel, v)
+    }
+  }
+  const squash = (t: string) => t.normalize('NFC').toLowerCase().replace(/[^0-9a-z가-힣]+/g, '')
+  const taskProject = new Map<string, string>()   // work document file -> its project's page id
+  for (const [name, text] of read('tasks')) {
+    const project = (text.match(/^#\s+(.+?)\s+-\s+.+$/m)?.[1] || name.replace(/\.md$/, '')).trim()
+    const key = squash(project)
+    const known = [...pages.values()].find((p) => p.kind === 'project' && (squash(p.short) === key || squash(p.title) === key || squash(p.id.slice(2)) === key))
+    const id = known?.id || `p:${project.toLowerCase().replace(/[\s/\\]+/g, '-')}`
+    if (!known) pages.set(id, { id, kind: 'project', title: project, short: project })
+    taskProject.set(name, id)
+    vote(text, id, 1_000_000)
+  }
+  if (taskProject.size) for (const [, text] of read('daily')) for (const line of text.split('\n')) {
+    let name = line.match(/tasks\/([^)>\n]+?\.md)/)?.[1]
+    try { name = name && decodeURIComponent(name) } catch { /* already plain */ }
+    const id = name && taskProject.get(name.normalize('NFC'))
+    if (id) vote(line, id, 1_000_000)
   }
   const byFile = new Map<string, WikiPage>()
   for (const [rel, v] of votes) {

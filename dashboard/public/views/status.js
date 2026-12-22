@@ -33,7 +33,7 @@ function render(el, s) {
   const i = s.ingest, live = s.live, rag = s.rag, sync = s.sync, c = s.counts;
   const ingestPill = i.running ? pill('info', '정리 중') : !i.enabled ? pill('off', '꺼짐') : i.authProblem ? pill('bad', '로그인 만료') : i.failStreak ? pill('warn', '최근 실패') : pill('good', '정상');
   const act = s.actions || {};
-  const pages = c.pages.projects + c.pages.topics + c.pages.daily;
+  const pages = c.pages.tasks + c.pages.topics + c.pages.daily + c.pages.projects;
   el.innerHTML = `
   <div class="page-head">
     <div><div class="kicker">SYSTEM STATUS</div><h1>상태</h1><div class="sub">${esc(s.host)}의 위키 파이프라인 · ${esc(dateTime(s.now))} 기준</div></div>
@@ -45,7 +45,7 @@ function render(el, s) {
   ${alerts(s)}
   <div class="grid g5">
     <a class="tile" href="#/stats"><div class="label">기록된 대화</div><div class="value num">${fmt(c.conversations)}</div><div class="note">PC ${fmt(c.pcs?.length)}대 · 이 PC ${fmt(c.archivedHere)}개</div></a>
-    <a class="tile" href="#/wiki"><div class="label">위키 페이지</div><div class="value num">${fmt(pages)}</div><div class="note">프로젝트 ${c.pages.projects} · 주제 ${c.pages.topics} · 일일 ${c.pages.daily}</div></a>
+    <a class="tile" href="#/wiki"><div class="label">위키 페이지</div><div class="value num">${fmt(pages)}</div><div class="note">작업 문서 ${c.pages.tasks} · 주제 ${c.pages.topics} · 일일 ${c.pages.daily} · 옛 프로젝트 ${c.pages.projects}</div></a>
     <div class="tile"><div class="label">정리 대기</div><div class="value num">${fmt(i.pending.ready)}</div><div class="note">진행 중인 대화 ${fmt(i.pending.active)}개는 끝난 뒤</div></div>
     <a class="tile" href="#/search"><div class="label">검색 구절</div><div class="value num">${fmt(c.passages)}</div><div class="note">${rag.health ? `벡터 ${fmt(rag.health.vectors)}개` : rag.busy ? '유사도 서비스 응답 없음' : '유사도 서비스 꺼짐'}</div></a>
     <a class="tile" href="#/edit"><div class="label">공유 스킬</div><div class="value num">${fmt(c.skills)}</div><div class="note">~/.agents/skills</div></a>

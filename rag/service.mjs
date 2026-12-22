@@ -3,8 +3,9 @@
 // question costs ~10 ms instead of a cold model load. Runs inside the live recorder
 // (live-archiver.mjs) and listens on 127.0.0.1 only.
 //
-//   POST /semantic {q, ids?}  ->  { top: [{id, cos, z}], byId: {id: z}, coverage }
+//   POST /semantic {q, ids?, kinds?}  ->  { top: [{id, cos, z}], byId: {id: z}, coverage }
 //        z = how far a passage's similarity stands out from all passages for this question
+//        kinds (topics, daily, tasks, projects) limits `top`; z is still measured against every passage
 //   GET  /health              ->  { ok, passages, vectors }
 //
 // Vectors are cached per passage content hash in ~/.agents/state/wiki-rag-vectors.json and
@@ -22,16 +23,17 @@ const INFO = path.join(HUB, 'state', 'wiki-rag-service.json');
 const MODEL = 'Xenova/multilingual-e5-small';
 export const PORT = Number(process.env.AI_WIKI_RAG_PORT) || 47391;
 
-let extractor = null;
+let extractor = null;            // the loading model (a promise): questions that come meanwhile wait for the same one
 let vectors = new Map();          // id -> Float32Array (normalized)
 let embedding = false;
 let lastIndexBuilt = 0;
 
 async function model() {
-  if (extractor) return extractor;
-  const { pipeline, env } = await import('@huggingface/transformers');
-  env.cacheDir = path.join(HUB, 'rag', 'models');
-  extractor = await pipeline('feature-extraction', MODEL, { dtype: 'q8' });
+  extractor ??= (async () => {
+    const { pipeline, env } = await import('@huggingface/transformers');
+    env.cacheDir = path.join(HUB, 'rag', 'models');
+    return pipeline('feature-extraction', MODEL, { dtype: 'q8' });
+  })().catch((err) => { extractor = null; throw err; });   // a failed load is tried again
   return extractor;
 }
 async function embed(texts) {
@@ -74,7 +76,7 @@ async function refresh(log) {
   }
 }
 
-async function semantic(q, ids = []) {
+async function semantic(q, ids = [], kinds = null) {
   const idx = loadIndex();
   const live = idx.docs.filter((d) => vectors.has(d.id));
   if (!live.length) return { top: [], byId: {}, coverage: 0 };
@@ -86,7 +88,8 @@ async function semantic(q, ids = []) {
   const z = (s) => (s - mean) / sd;
   const byId = {};
   for (const [id, s] of sims) if (ids.includes(id)) byId[id] = z(s);
-  const top = sims.sort((a, b) => b[1] - a[1]).slice(0, 12).map(([id, s]) => ({ id, cos: s, z: z(s) }));
+  const kindOf = kinds && new Map(live.map((d) => [d.id, d.kind]));
+  const top = (kinds ? sims.filter(([id]) => kinds.includes(kindOf.get(id))) : sims).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([id, s]) => ({ id, cos: s, z: z(s) }));
   return { top, byId, coverage: live.length / idx.docs.length };
 }
 
@@ -102,9 +105,9 @@ export async function start(log = () => {}) {
       if (req.method === 'POST' && req.url === '/semantic') {
         let body = '';
         for await (const c of req) { body += c; if (body.length > 64_000) throw new Error('too large'); }
-        const { q, ids } = JSON.parse(body || '{}');
+        const { q, ids, kinds } = JSON.parse(body || '{}');
         void refresh(log);                 // pick up wiki changes in the background
-        return reply(200, await semantic(String(q || '').slice(0, 2000), Array.isArray(ids) ? ids : []));
+        return reply(200, await semantic(String(q || '').slice(0, 2000), Array.isArray(ids) ? ids : [], Array.isArray(kinds) ? kinds : null));
       }
       reply(404, { error: 'not found' });
     } catch (err) {

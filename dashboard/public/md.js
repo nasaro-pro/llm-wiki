@@ -64,6 +64,7 @@ export function renderMarkdown(text, { link } = {}) {
       continue;
     }
     if (!l.trim()) { flush(); i++; continue; }
+    if (/^\s*<!--.*-->\s*$/.test(l)) { flush(); i++; continue; }   // a one-line comment (script markers) is not shown
     const h = l.match(/^(#{1,6})\s+(.+?)\s*#*\s*$/);
     if (h) { flush(); const n = h[1].length; out.push(`<h${n}>${inline(h[2], link)}</h${n}>`); i++; continue; }
     if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { flush(); out.push('<hr>'); i++; continue; }

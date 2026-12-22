@@ -26,7 +26,7 @@ const WORD = { good: '정상', warn: '주의', bad: '멈춤', info: '실행 중'
 function diagram(s, agents) {
   const st = boxStatus(s);
   const c = s.counts, i = s.ingest;
-  const pages = c.pages.projects + c.pages.topics + c.pages.daily;
+  const pages = c.pages.tasks + c.pages.topics + c.pages.daily + c.pages.projects;
   const B = [
     // id, x, y, w, h, title, script, metric, link
     ['agents', 30, 150, 190, 230, '에이전트', 'Claude · Codex · Cursor …', '', '#/stats'],
@@ -36,7 +36,7 @@ function diagram(s, agents) {
     ['wiki', 1000, 150, 170, 92, '위키 페이지', 'wiki/wiki/ · index.md', `${fmt(pages)}개`, '#/wiki'],
     ['index', 1000, 330, 170, 92, '검색 색인', 'wiki-rag.mjs · BM25', `구절 ${fmt(c.passages)}개`, '#/search'],
     ['rag', 750, 330, 190, 92, '유사도 서비스', 'rag/service.mjs · e5', s.rag.running ? `127.0.0.1:${s.rag.port}` : '꺼짐 → 키워드만', '#/search'],
-    ['hooks', 520, 290, 170, 80, '훅 주입', 'Claude·Codex·Gemini·AG', '질문마다 · 세션 시작', '#/injections'],
+    ['hooks', 520, 290, 170, 80, '훅 주입', 'Claude·Codex·Gemini·AG', '조각 · 작업 문서', '#/injections'],
     ['mcp', 520, 392, 170, 80, 'MCP ai-wiki', 'wiki-mcp.mjs', 'wiki_search · wiki_read', '#/search'],
     ['maint', 280, 30, 410, 64, '10분 관리 작업', 'run-maintenance.vbs', '받기 → 스킬 → 훅 → 수집 → 정리 → 홈 → 올리기 → 보장', '#/status'],
     ['sync', 750, 30, 420, 64, 'GitHub 동기화 ⇄ 다른 PC', 'cloud-sync.ps1 · 비공개 데이터 저장소', `받기 ${ago(s.sync.lastPull)} · 올리기 ${ago(s.sync.lastPush)}`, '#/status'],
@@ -112,7 +112,7 @@ export default {
       body.innerHTML = `<section class="panel diagram">${diagram(s, agents)}</section>
         <div class="grid g3 mt">
           <div class="panel"><h2>원본 층</h2><p class="small muted">실시간 기록기가 에이전트 저장소 12곳을 지켜보다가 바뀌면 5초 안에 대화 하나를 마크다운 파일 하나로 <code>wiki/raw/&lt;PC&gt;/</code>에 씁니다. 비밀값 모양은 가려서 씁니다.</p></div>
-          <div class="panel"><h2>위키 층</h2><p class="small muted">10분 관리 작업이 ${s.ingest.intervalMinutes}분마다 한 번, 조용해진 대화를 ${s.ingest.batch}개씩 ${esc(s.ingest.model)}에게 넘겨 <code>AGENTS.md</code> 규칙대로 프로젝트·주제·일일 페이지에 정리합니다.</p></div>
+          <div class="panel"><h2>위키 층</h2><p class="small muted">10분 관리 작업이 ${s.ingest.intervalMinutes}분마다 한 번, 조용해진 대화를 ${s.ingest.batch}개씩 ${esc(s.ingest.model)}에게 넘겨 <code>AGENTS.md</code> 규칙대로 주제·일일 페이지에 정리합니다. 작업 문서는 그 작업을 하는 AI가 직접 씁니다.</p></div>
           <div class="panel"><h2>검색 층</h2><p class="small muted">위키를 <code>##</code> 단위로 자른 구절을 키워드(BM25)와 유사도(e5)로 찾고, 기준을 넘는 것만 질문에 붙입니다. 기준은 설정에서 바꿀 수 있습니다.</p></div>
         </div>`;
       body.querySelectorAll('.box').forEach((b) => {
@@ -131,7 +131,7 @@ export default {
         <div class="graph-wrap"><canvas aria-label="위키 페이지 연결 그래프"></canvas>
           <div class="graph-tools">
             <input type="search" placeholder="페이지 찾기" id="g-q" style="width:200px">
-            <div class="chips" id="g-kinds">${['projects', 'topics', 'daily'].map((k) => `<button class="chip on" data-k="${k}"><span class="sw" style="background:var(${{ projects: '--s1', topics: '--s2', daily: '--s3' }[k]})"></span>${KIND_LABEL[k]} ${d.nodes.filter((n) => n.kind === k).length}</button>`).join('')}</div>
+            <div class="chips" id="g-kinds">${['tasks', 'projects', 'topics', 'daily'].map((k) => `<button class="chip on" data-k="${k}"><span class="sw" style="background:var(${{ tasks: '--s5', projects: '--s1', topics: '--s2', daily: '--s3' }[k]})"></span>${KIND_LABEL[k]} ${d.nodes.filter((n) => n.kind === k).length}</button>`).join('')}</div>
             <label class="switch small"><input type="checkbox" id="g-labels"> 이름 모두</label>
             <label class="switch small"><input type="checkbox" id="g-index"> 목차 링크</label>
             <button class="btn small" id="g-fit">전체 보기</button>
@@ -145,7 +145,7 @@ export default {
         </div></div>`;
       g?.destroy();
       g = createGraph(body.querySelector('canvas'), d, { onOpen: (n) => { location.hash = pageHash(n.rel); } });
-      const kinds = new Set(['projects', 'topics', 'daily', 'meta', 'other']);
+      const kinds = new Set(['tasks', 'projects', 'topics', 'daily', 'meta', 'other']);
       body.querySelectorAll('#g-kinds .chip').forEach((c) => {
         c.onclick = () => { const k = c.dataset.k; if (kinds.has(k)) kinds.delete(k); else kinds.add(k); c.classList.toggle('on', kinds.has(k)); g.setFilter({ kinds: new Set(kinds) }); };
       });

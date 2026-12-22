@@ -9,6 +9,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { withTaskList } from './task-docs.mjs';
+import { activeLock } from './lib/ingest-lock.mjs';
 
 const HOME = os.homedir();
 const HUB = process.env.AI_HUB_DIR || path.join(HOME, '.agents');
@@ -91,10 +93,17 @@ skills.sort((a, b) => a.source.localeCompare(b.source) || a.name.localeCompare(b
   write(path.join(SKILLS, 'README.md'), L.join('\n'));
 }
 
+// ---------- the work documents' list in the wiki's index.md ----------
+// Not while an ingest is running: it edits index.md itself.
+if (!activeLock(path.join(HUB, 'state', 'wiki-ingest.lock'))) {
+  const file = path.join(WIKI, 'index.md');
+  if (fs.existsSync(file)) write(file, withTaskList(fs.readFileSync(file, 'utf8')));
+}
+
 // ---------- home (all PCs) ----------
 const pcs = ls(RAW).map((pc) => readJson(path.join(RAW, pc, 'summary.json'))).filter(Boolean);
 const wikiPages = [];
-for (const sub of ['projects', 'topics', 'daily']) for (const f of ls(path.join(WIKI, 'wiki', sub))) if (f.endsWith('.md')) wikiPages.push(sub);
+for (const sub of ['tasks', 'topics', 'daily', 'projects']) for (const f of ls(path.join(WIKI, 'wiki', sub))) if (f.endsWith('.md')) wikiPages.push(sub);
 const logLines = (fs.existsSync(path.join(WIKI, 'log.md')) ? fs.readFileSync(path.join(WIKI, 'log.md'), 'utf8') : '')
   .split(/\r?\n/).filter((l) => l.startsWith('## [')).slice(-8).reverse();
 {
@@ -103,7 +112,7 @@ const logLines = (fs.existsSync(path.join(WIKI, 'log.md')) ? fs.readFileSync(pat
     '여러 PC에서 쓰는 코딩 에이전트의 **대화 기록 · 작업 기록 · AI 위키 · 공유 스킬 · 자동화**를 한곳에 모은 비공개 저장소입니다. 각 PC가 실시간으로 기록하고 몇 분마다 여기에 올립니다.', '',
     '## 📚 AI 위키', '',
     `LLM이 대화를 읽고 정리한 위키입니다. ${link('목차 (index.md)', 'wiki/index.md')} · ${link('변경 기록 (log.md)', 'wiki/log.md')} · ${link('운영 규칙 (AGENTS.md)', 'wiki/AGENTS.md')}`, '',
-    `프로젝트 ${wikiPages.filter((s) => s === 'projects').length}개 · 주제 ${wikiPages.filter((s) => s === 'topics').length}개 · 일일 기록 ${wikiPages.filter((s) => s === 'daily').length}개`, '',
+    `작업 문서 ${wikiPages.filter((s) => s === 'tasks').length}개 · 주제 ${wikiPages.filter((s) => s === 'topics').length}개 · 일일 기록 ${wikiPages.filter((s) => s === 'daily').length}개 · 옛 프로젝트 요약 ${wikiPages.filter((s) => s === 'projects').length}개`, '',
   ];
   if (logLines.length) { L.push('최근 정리:', ''); for (const l of logLines) L.push(`- ${l.replace(/^## /, '')}`); L.push(''); }
 
@@ -130,6 +139,7 @@ const logLines = (fs.existsSync(path.join(WIKI, 'log.md')) ? fs.readFileSync(pat
     `| ${link('live-archiver.mjs', 'live-archiver.mjs')} | 모든 에이전트 대화 저장소를 감시해 몇 초 안에 기록, 몇 분마다 이 저장소에 업로드 (로그온 시 자동 시작) |`,
     `| ${link('conversation-archive.mjs', 'conversation-archive.mjs')} | 대화 → 마크다운 원본·작업 기록 (비밀값 가림) |`,
     `| ${link('wiki-ingest.mjs', 'wiki-ingest.mjs')} | 2시간마다 대화 8개씩 LLM이 위키에 정리 |`,
+    `| ${link('task-docs.mjs', 'task-docs.mjs')} | 하는 작업의 문서(wiki/tasks)를 찾아 대화에 붙이고, AI가 읽고 고치게 함 |`,
     `| ${link('wiki-home.mjs', 'wiki-home.mjs')} | 이 홈 페이지와 에이전트별 목록 생성 |`,
     `| ${link('skills-sync.ps1', 'skills-sync.ps1')} | 공유 스킬을 Claude Code에 연결 |`,
     `| ${link('wiki-rag.mjs', 'wiki-rag.mjs')} | 위키 검색(키워드+임베딩)과 에이전트 훅 |`,

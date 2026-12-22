@@ -25,7 +25,7 @@ export default {
     const $ = (s) => el.querySelector(s);
 
     function drawList() {
-      const kinds = ['all', 'projects', 'topics', 'daily', 'meta'];
+      const kinds = ['all', 'tasks', 'topics', 'daily', 'projects', 'meta'];
       $('#w-kinds').innerHTML = kinds.map((k) => `<button class="chip${kind === k ? ' on' : ''}" data-k="${k}">${k === 'all' ? '전체' : KIND_LABEL[k]} ${k === 'all' ? pages.length : pages.filter((p) => p.kind === k).length}</button>`).join('');
       $('#w-kinds').querySelectorAll('.chip').forEach((c) => { c.onclick = () => { kind = c.dataset.k; drawList(); }; });
       const words = filter.toLowerCase().split(/\s+/).filter(Boolean);

@@ -3,13 +3,15 @@
 // is left alone. Run by setup-this-pc.ps1 and by the 10-minute maintenance task, so a tool that
 // rewrites its hook file (Orca manages the Codex/Gemini ones) gets the entry back.
 //
-//   Claude Code  ~/.claude/settings.json   SessionStart + UserPromptSubmit
-//   Codex CLI    ~/.codex/hooks.json       SessionStart + UserPromptSubmit
-//   Gemini CLI   ~/.gemini/settings.json   SessionStart + BeforeAgent (timeouts in ms)
-//   Antigravity  ~/.gemini/config/hooks.json (app, CLI and IDE)   SessionStart + PreInvocation
+//   Claude Code  ~/.claude/settings.json   UserPromptSubmit
+//   Codex CLI    ~/.codex/hooks.json       UserPromptSubmit
+//   Gemini CLI   ~/.gemini/settings.json   BeforeAgent (timeouts in ms)
+//   Antigravity  ~/.gemini/config/hooks.json (app, CLI and IDE)   PreInvocation
 //                (own format: named hooks; Orca keeps its "orca-status" hook in the same file)
 // Each agent also gets the answer-format hook (format-hook.mjs) as a second, separate entry on the
-// per-message event (UserPromptSubmit / BeforeAgent / PreInvocation).
+// per-message event (UserPromptSubmit / BeforeAgent / PreInvocation), and the work-document hook
+// (task-docs.mjs) as a third one; Claude Code also runs that one after a compaction (SessionStart,
+// matcher "compact"). Each entry has its own size budget: a document can fill one by itself.
 // Cursor and Copilot hooks cannot add context to a prompt; those agents use the ai-wiki skill.
 //
 //   node install-rag-hooks.mjs           everything (setup-this-pc.ps1, the 10-minute task)
@@ -44,13 +46,22 @@ function unmerge(file, events, mark) {
     removed += list.length - keep.length;
     if (keep.length) json.hooks[ev] = keep; else delete json.hooks[ev];
   }
-  if (!removed) return `${file}: format hook not there`;
+  if (!removed) return `${file}: ${mark} hook not there`;
   save(file, json);
-  return `${file}: removed ${removed} format hook(s)`;
+  return `${file}: removed ${removed} ${mark} hook(s)`;
 }
+// The work-document hook (task-docs.mjs); with the setting task.enabled off the hook itself stays silent.
+const TASK_MARK = 'task-docs.mjs';
+const TASK_HOOK_FILE = path.join(HOME, '.agents', TASK_MARK).replace(/\\/g, '/');
+const tcmd = (agent) => `node --no-warnings "${TASK_HOOK_FILE}" hook --agent ${agent}`;
+// Codex cuts a hook's text at 2,500 tokens (about 3,300 Korean characters) unless its entry says otherwise.
+const taskHook = (file, event, agent, timeout) => merge(file, [event], { type: 'command', command: tcmd(agent), timeout, ...(agent === 'codex' ? { additionalContextLimit: 8000 } : {}) }, TASK_MARK);
+const compactHook = (file) => merge(file, ['SessionStart'], { type: 'command', command: tcmd('claude'), timeout: 10 }, TASK_MARK, 'compact');
+// Until 2026-12-22 the wiki hook also ran at session start (the folder's project page): take that out.
+const noSessionStart = (file) => unmerge(file, ['SessionStart'], MARK);
 const formatHook = (file, events, entry) => (FORMAT_ENABLED ? merge(file, events, entry, FORMAT_MARK) : unmerge(file, events, FORMAT_MARK));
 
-function merge(file, events, entry, mark = MARK) {
+function merge(file, events, entry, mark = MARK, matcher = '') {
   if (!fs.existsSync(path.dirname(file))) return `${file}: agent not installed, skipped`;
   let json = {};
   if (fs.existsSync(file)) {
@@ -61,7 +72,7 @@ function merge(file, events, entry, mark = MARK) {
   for (const ev of events) {
     json.hooks[ev] ??= [];
     if (JSON.stringify(json.hooks[ev]).includes(mark)) continue;
-    json.hooks[ev].push({ hooks: [entry] });
+    json.hooks[ev].push({ ...(matcher ? { matcher } : {}), hooks: [entry] });
     added++;
   }
   if (!added) return `${file}: already set`;
@@ -83,8 +94,8 @@ function save(file, json) {
   fs.renameSync(tmp, file);
 }
 
-// Antigravity's hooks.json: { "<hook name>": { "<Event>": [handler, ...] } }. Ours are "ai-wiki"
-// and "ai-format".
+// Antigravity's hooks.json: { "<hook name>": { "<Event>": [handler, ...] } }. Ours are "ai-wiki",
+// "ai-tasks" and "ai-format".
 function mergeAntigravity(file) {
   if (!fs.existsSync(path.dirname(file))) return `${file}: Antigravity not installed, skipped`;
   let json = {};
@@ -94,8 +105,13 @@ function mergeAntigravity(file) {
   const added = [];
   if (!JSON.stringify(json).includes(MARK)) {
     const handler = { type: 'command', command: cmd('antigravity'), timeout: 10 };
-    json['ai-wiki'] = { SessionStart: [handler], PreInvocation: [handler] };
+    json['ai-wiki'] = { PreInvocation: [handler] };
     added.push('ai-wiki');
+  }
+  if (json['ai-wiki']?.SessionStart) { delete json['ai-wiki'].SessionStart; added.push('ai-wiki session start removed'); }
+  if (!JSON.stringify(json).includes(TASK_MARK)) {
+    json['ai-tasks'] = { PreInvocation: [{ type: 'command', command: tcmd('antigravity'), timeout: 10 }] };
+    added.push('ai-tasks');
   }
   if (FORMAT_ENABLED && !JSON.stringify(json).includes(FORMAT_MARK)) {
     json['ai-format'] = { PreInvocation: [{ type: 'command', command: fcmd('antigravity'), timeout: 10 }] };
@@ -110,7 +126,7 @@ function mergeAntigravity(file) {
   return `${file}: Antigravity hook(s) ${added.join(', ')}`;
 }
 
-// ---------- MCP server "ai-wiki" (wiki_search / wiki_project / wiki_read) for every agent ----------
+// ---------- MCP server "ai-wiki" (wiki_search / wiki_read / task_doc_* / ...) for every agent ----------
 import { spawnSync } from 'node:child_process';
 const MCP = path.join(HOME, '.agents', 'wiki-mcp.mjs').replace(/\\/g, '/');
 const MCP_ARGS = ['--no-warnings', MCP];
@@ -152,9 +168,14 @@ const mcpResults = RULES_ONLY ? [] : [
 const results = [
   ...mcpResults,
   ...(RULES_ONLY ? [] : [
-    merge(path.join(HOME, '.claude', 'settings.json'), ['SessionStart', 'UserPromptSubmit'], { type: 'command', command: cmd('claude'), timeout: 10 }),
-    merge(path.join(HOME, '.codex', 'hooks.json'), ['SessionStart', 'UserPromptSubmit'], { type: 'command', command: cmd('codex'), timeout: 10 }),
-    merge(path.join(HOME, '.gemini', 'settings.json'), ['SessionStart', 'BeforeAgent'], { type: 'command', command: cmd('gemini'), timeout: 10000 }),
+    merge(path.join(HOME, '.claude', 'settings.json'), ['UserPromptSubmit'], { type: 'command', command: cmd('claude'), timeout: 10 }),
+    merge(path.join(HOME, '.codex', 'hooks.json'), ['UserPromptSubmit'], { type: 'command', command: cmd('codex'), timeout: 10 }),
+    merge(path.join(HOME, '.gemini', 'settings.json'), ['BeforeAgent'], { type: 'command', command: cmd('gemini'), timeout: 10000 }),
+    ...[path.join(HOME, '.claude', 'settings.json'), ...orcaClaudeProfiles()].flatMap((f) => [noSessionStart(f), taskHook(f, 'UserPromptSubmit', 'claude', 10), compactHook(f)]),
+    noSessionStart(path.join(HOME, '.codex', 'hooks.json')),
+    taskHook(path.join(HOME, '.codex', 'hooks.json'), 'UserPromptSubmit', 'codex', 10),
+    noSessionStart(path.join(HOME, '.gemini', 'settings.json')),
+    taskHook(path.join(HOME, '.gemini', 'settings.json'), 'BeforeAgent', 'gemini', 10000),
   ]),
   mergeAntigravity(path.join(HOME, '.gemini', 'config', 'hooks.json')),
   formatHook(path.join(HOME, '.claude', 'settings.json'), ['UserPromptSubmit'], { type: 'command', command: fcmd('claude'), timeout: 10 }),
@@ -177,6 +198,10 @@ for (const r of ensureClarify()) console.log(r);
 // Every agent writes its answers in the user's format (agent-format.mjs; no block while it is empty).
 const { ensureFormat } = await import('./lib/agent-format.mjs');
 for (const r of ensureFormat()) console.log(r);
+
+// Agents the work-document hook does not reach (OpenCode, Copilot) get its rule in their instruction files.
+const { ensureTasks } = await import('./lib/agent-tasks.mjs');
+for (const r of ensureTasks()) console.log(r);
 
 // AI apps that are not coding-agent CLIs (Claude app, VS Code Copilot chat, Antigravity): ai-wiki
 // MCP (wiki, shared skills, saving chats), VS Code agent skills and instructions.

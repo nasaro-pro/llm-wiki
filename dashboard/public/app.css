@@ -144,7 +144,7 @@ a.tile:hover { text-decoration: none; box-shadow: var(--glow); }
 .pill.info { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: var(--accent-soft); }
 .pill.off { color: var(--text-2); }
 .badge { display: inline-block; padding: 0 7px; border-radius: 6px; font-size: 11px; font-weight: 600; background: var(--panel-3); color: var(--text-2); border: 1px solid var(--line); white-space: nowrap; }
-.badge.k-projects { color: var(--s1); } .badge.k-topics { color: var(--s2); } .badge.k-daily { color: var(--s3); } .badge.k-meta { color: var(--text-2); }
+.badge.k-tasks { color: var(--s5); } .badge.k-projects { color: var(--s1); } .badge.k-topics { color: var(--s2); } .badge.k-daily { color: var(--s3); } .badge.k-meta { color: var(--text-2); }
 
 .alert { display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px; border-radius: 10px; border: 1px solid; margin-bottom: 10px; font-size: 13px; }
 .alert.bad { border-color: color-mix(in srgb, var(--bad) 55%, transparent); background: color-mix(in srgb, var(--bad) 9%, var(--panel)); }

@@ -35,7 +35,7 @@ LLM 위키가 잘 돌고 있는지 한눈에 보고, 위키 내용을 찾아 읽
      │                                         위키 정리 wiki-ingest.mjs (Sonnet, 2시간·8개)
      │                                                                     │
      ▼                                                                     ▼
- 검색 wiki-rag.mjs (BM25 + e5) ◀──────────── wiki/wiki/{projects,topics,daily} · index.md · log.md
+ 검색 wiki-rag.mjs (BM25 + e5) ◀──────────── wiki/wiki/{tasks,topics,daily} · index.md · log.md
      │
      ├─▶ 훅 주입 (Claude Code · Codex · Gemini · Antigravity)
      └─▶ MCP ai-wiki (wiki_search · wiki_read …)
@@ -88,7 +88,7 @@ LLM 위키가 잘 돌고 있는지 한눈에 보고, 위키 내용을 찾아 읽
 
 ### 3.6 주입 기록 `#/injections`
 - 에이전트별 마지막 훅 이벤트(훅이 실제로 불리는지 확인용): `state/wiki-rag-last-<agent>.json`.
-- **새로 쌓는 기록** `state/wiki-rag-injections.jsonl`(PC별, 동기화 안 함): 질문마다 시각, 에이전트, 이벤트, 작업 폴더, 질문 앞부분(비밀값 가림), 검색 방식, 후보 구절(점수·z·통과 여부), 실제로 붙인 글자 수. 세션 시작 요약 주입도 같이 남긴다.
+- **새로 쌓는 기록** `state/wiki-rag-injections.jsonl`(PC별, 동기화 안 함): 질문마다 시각, 에이전트, 이벤트, 작업 폴더, 질문 앞부분(비밀값 가림), 검색 방식, 후보 구절(점수·z·통과 여부), 실제로 붙인 글자 수. 작업 문서 훅(`task-docs.mjs`)의 기록은 `kind: "task"`로 같이 남고, 통째로(`full`)·경로 한 줄(`line`)·없음(`none`)을 구분한다. (2026-12-22까지는 세션 시작 요약 주입도 남겼다.)
 - 화면: 주입률(에이전트별), 최근 기록 표, 한 줄을 누르면 후보 구절과 통과·탈락 이유를 펼친다.
 
 ### 3.7 편집 `#/edit`
@@ -224,7 +224,7 @@ LLM 위키가 잘 돌고 있는지 한눈에 보고, 위키 내용을 찾아 읽
 - **8개 화면 × 어두운·밝은 화면** 캡처 확인, 콘솔 오류 없음.
 - **자동 실행**: `ensure.mjs`가 이 PC에 `AI-Agents-Dashboard` 작업을 등록했고, 작업 스케줄러로 서버를 다시 켜서 `127.0.0.1:47392`에만 열리는 것을 확인함.
 - **Orca 플러그인**: `orca plugin validate`·`check`, TypeScript 타입 검사 통과. 승인은 사용자가 직접(8장 명령).
-- 위키 연결 검사에서 실제로 끊어진 링크 1개가 나왔다: `wiki/projects/fastapi-basic.md` → `wiki/projects/multimodal-rag-과제.md`.
+- 위키 연결 검사에서 실제로 끊어진 링크 1개가 나왔다: 한 프로젝트 페이지가 없는 페이지를 가리켰다.
 
 ### 독립 검토와 수정 (2026-12-11 오후)
 

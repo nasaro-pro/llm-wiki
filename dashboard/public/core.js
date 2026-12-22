@@ -134,7 +134,7 @@ export function wikiLinker(fromRel = 'index.md') {
 }
 
 export const GROUP_COLOR = { 'Claude Code': 'var(--s1)', 'Orca 봇': 'var(--s2)', Codex: 'var(--s3)', Cursor: 'var(--s4)', Antigravity: 'var(--s5)', 'VS Code Copilot': 'var(--s6)', '기타': 'var(--s7)' };
-export const KIND_LABEL = { projects: '프로젝트', topics: '주제', daily: '일일', meta: '목차·규칙', other: '기타' };
+export const KIND_LABEL = { tasks: '작업 문서', projects: '옛 프로젝트', topics: '주제', daily: '일일', meta: '목차·규칙', other: '기타' };
 
 export function pill(kind, text) {
   const ic = { good: '●', warn: '▲', bad: '■', info: '◆', off: '○' }[kind] || '●';

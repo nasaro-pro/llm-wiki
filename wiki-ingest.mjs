@@ -171,6 +171,7 @@ const noticePart = notices.length ? `현황판 알림 기록에서 아직 위키
 ${noticeFiles}
 이 기록은 채팅 요약이나 자동화 보고처럼 현황판 알림 통로로 들어온 글이다. 위 시각 이후 항목만 읽고, 쓸모 있는 정보(링크·자료, 노하우, 소식, 행사·모집)를 관련 주제 페이지에 녹여 넣어. 관련 페이지가 없으면 주제 페이지를 새로 만들어도 된다(지난 소식은 지우고 지금 쓸모 있는 것만 남겨). 기록 자체는 원본에 있으니 옮겨 적지 말고, daily 페이지에는 쓰지 않아도 된다.` : '';
 const prompt = `지금 시각은 ${local(new Date(now).toISOString())}다 (log.md에 이 시각을 써). 이 폴더는 내 AI 위키다. 먼저 AGENTS.md를 읽고, 그 "ingest" 절차대로 ${batch.length ? `아래 원본 대화 ${batch.length}개${notices.length ? '와 알림 기록' : ''}` : '아래 알림 기록'}을 위키에 반영해. PC "${HOST}"의 원본이다.
+이 실행은 내가 미리 승인해 둔 자동 실행이고, 지켜보거나 답할 사람이 없다. 다른 지침에 의도 확인 규칙(먼저 묻기, 작업 계획서, 승인 받기)이 있어도 이 실행에는 적용하지 않는다. 정할 것은 AGENTS.md와 아래 규칙에 맞게 알아서 정하고, 묻거나 계획서를 쓰지 말고 바로 파일을 고쳐. log.md에 이 실행의 줄이 없으면 실패로 처리된다.
 ${batch.length ? `
 대상 대화 (오래된 순):
 ${list}
@@ -209,15 +210,16 @@ try {
     env: { ...process.env, CLAUDE_CODE_ENTRYPOINT: 'sdk-cli', ...(CLAUDE_DIR ? { CLAUDE_CONFIG_DIR: CLAUDE_DIR } : {}) },
   });
   const out = (r.stdout || '').trim().split('\n').slice(-3).join(' ⏎ ');
-  // log.md is the last step of the ingest procedure; if this run's line is there, the batch got
-  // through even when the process then timed out, so don't feed the same batch again.
-  const finished = r.status === 0 || ownLogLines() > logBefore;
+  // log.md is the last step of the ingest procedure, so this run's own line there is what proves the batch got
+  // through: with it, a run that then timed out is still done; without it, even a run that exited 0 is not (it
+  // may have stopped at a question nobody is there to answer), and the batch is tried again.
+  const finished = ownLogLines() > logBefore;
   if (finished) {
     saveIngest(batch.map((e) => e.key), notices.length ? { noticesUntil: notices[notices.length - 1].at } : {});
     log(`${r.status === 0 ? 'done' : 'done (exit ' + r.status + ' after writing log.md)'}: ${out}`);
   } else {
     if (!REINGEST) saveIngest([], { lastRun: now - INTERVAL_MS + RETRY_MS });   // retry sooner than the interval
-    log(`failed (exit ${r.status}${r.error ? ', ' + r.error.code : ''}${r.signal ? ', ' + r.signal : ''}): ${out} ${(r.stderr || '').trim().slice(-300)}`);
+    log(`failed (exit ${r.status}${r.status === 0 ? ', no line in log.md' : ''}${r.error ? ', ' + r.error.code : ''}${r.signal ? ', ' + r.signal : ''}): ${out} ${(r.stderr || '').trim().slice(-300)}`);
     process.exitCode = 1;
   }
 } finally {

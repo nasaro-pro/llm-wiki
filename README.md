@@ -37,7 +37,7 @@
 | 4. 자동 참고 | Claude Code, Codex, Gemini CLI, Antigravity 훅이 질문마다 주제·일일 페이지에서 관련 구절을 "지시가 아닌 참고 자료"로 붙입니다. 관련도가 기준을 넘는 구절만, 최근 것부터 붙입니다. | `install-rag-hooks.mjs`, `wiki-rag.mjs` |
 | 5. 작업 문서 | 하는 작업의 문서(`wiki/tasks/`)를 찾아 대화에 붙입니다. 그 대화의 AI가 문서를 읽고 이어서 일하고, 고칩니다. 문서가 없으면 지난 원본 대화를 찾아 새로 만듭니다. [작업 문서](#작업-문서) 참고. | `task-docs.mjs`, `skills/ai-wiki/references/task-doc.md` |
 | 6. MCP 서버 | `ai-wiki` 서버가 `wiki_search`, `wiki_read`, `task_doc_find`, `task_doc_save`, `skills_list`, `skill_read`, `conversation_save` 도구를 줍니다. Claude Code, Codex, Gemini, Cursor, OpenCode, Copilot CLI, Claude 앱, VS Code, Antigravity에 등록됩니다. | `wiki-mcp.mjs`, `lib/app-links.mjs` |
-| 7. 동기화 | 10분마다 비공개 저장소에서 받고 → 기록하고 → 정리하고 → 올립니다. 강제 푸시는 하지 않습니다. | `cloud-sync.ps1`, `run-maintenance.vbs` |
+| 7. 동기화 | 10분마다 비공개 저장소에서 받고 → 기록하고 → 정리하고 → 올립니다. 강제 푸시는 하지 않습니다. 커밋이나 올리기가 실패하면 `cloud-sync.log`와 대시보드에 표시하고 다음 실행 때 다시 합니다. | `cloud-sync.ps1`, `run-maintenance.vbs` |
 | 8. 홈 페이지 | 비공개 저장소의 README를 위키 목차, 에이전트별 대화 수, 작업 기록 링크로 채웁니다. | `wiki-home.mjs` |
 | 9. 대시보드 | `http://127.0.0.1:47392`에서 상태 감시, 위키 읽기·검색·편집, 통계, 자동 주입 기록, 구조도, 설정을 봅니다. | `dashboard/` |
 | 10. Orca 플러그인 | Orca 오른쪽 사이드바의 "대화 기록" 패널과 상태 표시줄의 "위키" 버튼입니다. | `orca-plugins/` |
@@ -316,7 +316,7 @@ The wiki pages, the organizing prompts and the dashboard screens are in Korean.
 | 4. Auto-context | With each prompt, hooks in Claude Code, Codex, Gemini CLI and Antigravity add matching passages from topic and daily pages, marked as reference data, not instructions. Only passages above the relevance bar are added, newest first. | `install-rag-hooks.mjs`, `wiki-rag.mjs` |
 | 5. Work documents | Finds the document of the work being discussed (`wiki/tasks/`) and adds it to the conversation. The AI in that conversation reads it, continues from it and updates it. If there is none, it finds the past conversations and writes one. See [Work documents](#work-documents). | `task-docs.mjs`, `skills/ai-wiki/references/task-doc.md` |
 | 6. MCP server | The `ai-wiki` server provides `wiki_search`, `wiki_read`, `task_doc_find`, `task_doc_save`, `skills_list`, `skill_read` and `conversation_save`. Setup registers it with Claude Code, Codex, Gemini, Cursor, OpenCode, Copilot CLI, the Claude app, VS Code and Antigravity. | `wiki-mcp.mjs`, `lib/app-links.mjs` |
-| 7. Sync | Every 10 minutes: pull from the private repo, record, organize, push. Never force-pushes. | `cloud-sync.ps1`, `run-maintenance.vbs` |
+| 7. Sync | Every 10 minutes: pull from the private repo, record, organize, push. Never force-pushes. A failed commit or push is shown in `cloud-sync.log` and on the dashboard, and tried again on the next run. | `cloud-sync.ps1`, `run-maintenance.vbs` |
 | 8. Home page | Writes the private repo's README: wiki contents, conversation counts per agent, and work-log links. | `wiki-home.mjs` |
 | 9. Dashboard | `http://127.0.0.1:47392`: status, reading, searching and editing the wiki, statistics, the log of added context, a system diagram, settings. | `dashboard/` |
 | 10. Orca plugins | A "conversation history" panel in Orca's right sidebar and a "wiki" button in its status bar. | `orca-plugins/` |

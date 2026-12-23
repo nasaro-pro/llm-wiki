@@ -19,6 +19,13 @@ $env:GIT_TERMINAL_PROMPT = '0'
 
 # A rebase left over from a crash would block every later run.
 if ((Test-Path '.git\rebase-merge') -or (Test-Path '.git\rebase-apply')) { git rebase --abort 2>$null | Out-Null }
+# So would an index.lock left by a git that was cut off. Removed only when it is surely left over:
+# empty, older than 10 minutes, and no git running.
+$lock = Get-Item '.git\index.lock' -Force -ErrorAction SilentlyContinue
+if ($lock -and $lock.Length -eq 0 -and $lock.LastWriteTime -lt (Get-Date).AddMinutes(-10) -and -not (Get-Process git -ErrorAction SilentlyContinue)) {
+    Remove-Item $lock.FullName -Force -ErrorAction SilentlyContinue
+    if (-not (Test-Path $lock.FullName)) { Write-Log "removed a leftover index.lock from $($lock.LastWriteTime.ToString('s'))" }
+}
 
 function Invoke-Pull {
     $out = git pull --rebase --autostash -q 2>&1
@@ -35,9 +42,14 @@ if ($Mode -eq 'pull') {
     exit 0
 }
 
-git add -A 2>&1 | Out-Null
-if (git status --porcelain) {
-    git commit -q -m "sync: $env:COMPUTERNAME $(Get-Date -Format 'yyyy-MM-dd HH:mm')" 2>&1 | Out-Null
+$out = git add -A 2>&1
+if ($LASTEXITCODE -eq 0 -and (git status --porcelain)) {
+    $out = git commit -q -m "sync: $env:COMPUTERNAME $(Get-Date -Format 'yyyy-MM-dd HH:mm')" 2>&1
+}
+if ($LASTEXITCODE -ne 0) {
+    # Without this line a sync that can no longer commit looks like one with nothing to upload.
+    $why = ($out | ForEach-Object { "$_".Trim() } | Where-Object { $_ -and $_ -notmatch '^warning:' }) -join ' '
+    Write-Log "commit failed, will retry next run: $($why.Substring(0, [Math]::Min(300, $why.Length)))"
 }
 if (-not (git log '@{u}..' --oneline 2>$null)) { exit 0 }   # nothing to upload
 $out = git push -q 2>&1

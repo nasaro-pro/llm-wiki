@@ -77,9 +77,16 @@ const release = () => { try { if (Number(fs.readFileSync(LOCK, 'utf8')) === proc
 process.on('exit', release);
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGBREAK']) process.on(sig, () => process.exit(0));
 
+// Task Scheduler starts this process below normal priority. On a busy PC the similarity service in here then
+// missed the hooks' 2.5 s limit and questions got keyword search alone (2026-12-26), so it runs at normal
+// priority; the background jobs it starts stay below normal.
+const setPriority = (pid, level) => { try { os.setPriority(pid, os.constants.priority[level]); } catch (err) { log(`priority not set: ${err.message}`); } };
+setPriority(0, 'PRIORITY_NORMAL');
+
 const run = (file, args, timeout, env) => new Promise((resolve) => {
-  execFile(file, args, { timeout, windowsHide: true, cwd: HUB, env: env ? { ...process.env, ...env } : process.env }, (err, stdout, stderr) =>
+  const child = execFile(file, args, { timeout, windowsHide: true, cwd: HUB, env: env ? { ...process.env, ...env } : process.env }, (err, stdout, stderr) =>
     resolve({ ok: !err, out: String(stdout || '').trim(), err: String(stderr || err?.message || '').trim() }));
+  if (child.pid) setPriority(child.pid, 'PRIORITY_BELOW_NORMAL');
 });
 
 // ---- archive (throttled) ----

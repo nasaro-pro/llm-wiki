@@ -27,6 +27,13 @@ let extractor = null;            // the loading model (a promise): questions tha
 let vectors = new Map();          // id -> Float32Array (normalized)
 let embedding = false;
 let lastIndexBuilt = 0;
+let soon = null;                  // timer of refreshSoon
+
+// Embedding blocks this process (~0.15 s a passage), so new passages go in small batches with a pause
+// between them, and a question waits for one batch at most.
+const BATCH = 2;
+const PAUSE_MS = 20;
+const REFRESH_AFTER_MS = 1000;    // the wiki and task-document hooks ask at the same moment: answer both first
 
 async function model() {
   extractor ??= (async () => {
@@ -63,8 +70,9 @@ async function refresh(log) {
   embedding = true;
   try {
     const missing = idx.docs.filter((d) => !vectors.has(d.id));
-    for (let i = 0; i < missing.length; i += 16) {
-      const batch = missing.slice(i, i + 16);
+    for (let i = 0; i < missing.length; i += BATCH) {
+      if (i) await new Promise((r) => setTimeout(r, PAUSE_MS));   // let waiting questions through
+      const batch = missing.slice(i, i + BATCH);
       const vecs = await embed(batch.map((d) => `passage: ${d.title} › ${d.heading}\n${d.text.slice(0, 900)}`));
       batch.forEach((d, k) => vectors.set(d.id, vecs[k]));
     }
@@ -74,6 +82,14 @@ async function refresh(log) {
   } finally {
     embedding = false;
   }
+}
+
+/** Pick up wiki changes in the background, after the questions of this moment are answered. */
+function refreshSoon(log) {
+  soon ??= setTimeout(() => {
+    soon = null;
+    refresh(log).catch((err) => log(`rag: refresh failed: ${String(err.message || err).slice(0, 200)}`));
+  }, REFRESH_AFTER_MS);
 }
 
 async function semantic(q, ids = [], kinds = null) {
@@ -106,8 +122,8 @@ export async function start(log = () => {}) {
         let body = '';
         for await (const c of req) { body += c; if (body.length > 64_000) throw new Error('too large'); }
         const { q, ids, kinds } = JSON.parse(body || '{}');
-        void refresh(log);                 // pick up wiki changes in the background
-        return reply(200, await semantic(String(q || '').slice(0, 2000), Array.isArray(ids) ? ids : [], Array.isArray(kinds) ? kinds : null));
+        reply(200, await semantic(String(q || '').slice(0, 2000), Array.isArray(ids) ? ids : [], Array.isArray(kinds) ? kinds : null));
+        return refreshSoon(log);
       }
       reply(404, { error: 'not found' });
     } catch (err) {
